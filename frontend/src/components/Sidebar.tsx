@@ -33,7 +33,7 @@ export default function Sidebar() {
 
   return (
     <aside className="w-64 min-h-screen bg-[#F0F2EC] border-r border-[#E2E6DC] flex flex-col shrink-0 select-none transition-colors">
-      {/* Brand Logo matching Aventra reference design */}
+      {/* Brand Logo for Orchestrix AI */}
       <div
         onClick={() => navigate('/welcome')}
         className="px-6 py-6 flex items-center gap-3 cursor-pointer group"
@@ -47,10 +47,10 @@ export default function Sidebar() {
 
         <div className="flex flex-col">
           <span className="text-xl font-bold tracking-tight text-[#17252B] leading-none">
-            Aventra
+            Orchestrix AI
           </span>
           <span className="text-[10px] text-[#66717A] font-medium tracking-wide mt-1">
-            Powered by PlanForge
+            Three Agents. One Flawless Event.
           </span>
         </div>
       </div>

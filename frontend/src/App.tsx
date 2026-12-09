@@ -39,7 +39,7 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
             Authentication Required
           </h2>
           <p className="text-xs text-gray-500 mb-6 leading-relaxed">
-            Please sign in to your Aventra account to access your event workspace, budget calculations, and PlanForge schedules.
+            Please sign in to your Orchestrix AI account to access your event workspace, budget calculations, and schedules.
           </p>
           <button
             type="button"
@@ -86,7 +86,7 @@ function RouteLoadingFallback() {
           className="h-6 w-6 animate-spin rounded-full border-2 border-[#164B3D]/20 border-t-[#164B3D]"
           aria-hidden="true"
         />
-        Loading Aventra…
+        Loading Orchestrix AI…
       </div>
     </div>
   );

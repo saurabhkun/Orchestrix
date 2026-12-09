@@ -80,11 +80,11 @@ export default function AuthModal() {
 
         {/* Title */}
         <h2 className="text-xl font-black text-[#17252B] tracking-tight">
-          {authModalMode === 'login' ? 'Welcome back to Aventra' : 'Create your Aventra account'}
+          {authModalMode === 'login' ? 'Welcome back to Orchestrix AI' : 'Create your Orchestrix AI account'}
         </h2>
         <p className="text-xs text-gray-500 mt-1">
           {authModalMode === 'login'
-            ? 'Sign in to access your events, budgets, and PlanForge schedules.'
+            ? 'Sign in to access your events, budgets, and schedules.'
             : 'Start planning intelligent, constraint-optimized celebrations today.'}
         </p>
 

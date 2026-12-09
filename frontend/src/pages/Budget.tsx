@@ -160,7 +160,7 @@ export default function Budget() {
         <div>
           <h1 className="text-2xl font-black text-[#17252B] tracking-tight">Budget Management</h1>
           <p className="text-xs font-semibold text-gray-500 mt-0.5">
-            PlanForge deterministic allocation for {activeEvent.name}
+            Orchestrix AI deterministic allocation for {activeEvent.name}
           </p>
         </div>
 
@@ -359,7 +359,7 @@ export default function Budget() {
 
           <div className="text-center pt-2 border-t border-gray-100">
             <p className="text-xs text-gray-500 font-medium">
-              PlanForge preserves mandatory budget items and proportionally scales variable allocations.
+              Orchestrix AI preserves mandatory budget items and proportionally scales variable allocations.
             </p>
           </div>
 

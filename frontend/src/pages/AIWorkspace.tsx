@@ -102,7 +102,7 @@ export default function AIWorkspace() {
   const examplePrompts = [
     `Reduce budget from ${formatINR(activeEvent.total_budget)} to ${formatINR(Math.round(activeEvent.total_budget * 0.75))} and move the event 3 days earlier`,
     `Increase guests to ${activeEvent.guest_count + 50} and expand catering budget`,
-    `Cut budget to ${formatINR(Math.round(activeEvent.total_budget * 0.4))} (will trigger PlanForge shortfall alert)`,
+    `Cut budget to ${formatINR(Math.round(activeEvent.total_budget * 0.4))} (will trigger Orchestrix AI shortfall alert)`,
   ];
 
   return (
@@ -113,11 +113,11 @@ export default function AIWorkspace() {
           <div className="flex items-center gap-2">
             <h1 className="text-2xl font-black text-[#17252B] tracking-tight">AI Workspace</h1>
             <span className="text-[11px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-[#E5EFE8] text-[#164B3D] border border-[#CCE4DA] flex items-center gap-1">
-              <Sparkles size={11} /> PlanForge Hybrid
+              <Sparkles size={11} /> Orchestrix AI Hybrid
             </span>
           </div>
           <p className="text-xs font-semibold text-gray-500 mt-0.5">
-            Gemini natural-language synthesis + PlanForge deterministic constraint verification
+            Three Agents. One Flawless Event. — AI synthesis + deterministic constraint verification
           </p>
         </div>
 
@@ -170,7 +170,7 @@ export default function AIWorkspace() {
               <div>
                 <h3 className="text-sm font-bold text-[#17252B]">Natural-Language Replan Instruction</h3>
                 <p className="text-xs text-gray-500">
-                  State your desired revisions in natural English. PlanForge validates constraints and previews changes before anything is saved.
+                  State your desired revisions in natural English. Orchestrix AI validates constraints and previews changes before anything is saved.
                 </p>
               </div>
               <span className="text-[11px] font-bold text-gray-400 uppercase tracking-wider">
@@ -247,8 +247,8 @@ export default function AIWorkspace() {
                   <div>
                     <h4 className="text-sm font-bold">
                       {preview.is_feasible
-                        ? 'PlanForge Constraint Feasibility: PASS'
-                        : 'PlanForge Constraint Feasibility: INFEASIBLE'}
+                        ? 'Orchestrix AI Constraint Feasibility: PASS'
+                        : 'Orchestrix AI Constraint Feasibility: INFEASIBLE'}
                     </h4>
                     <p className="text-xs mt-0.5 opacity-90">
                       {preview.explanation}
@@ -402,7 +402,7 @@ export default function AIWorkspace() {
               {/* Bottom Action Footer */}
               <div className="flex items-center justify-between pt-4 border-t border-gray-100 text-xs">
                 <span className="text-gray-400 font-medium">
-                  PlanForge constraint guarantee: Original database state will NOT change until you click Accept.
+                  Orchestrix AI constraint guarantee: Original database state will NOT change until you click Accept.
                 </span>
                 <div className="flex items-center gap-2">
                   <button

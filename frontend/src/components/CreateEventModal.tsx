@@ -469,7 +469,7 @@ export default function CreateEventModal({ isOpen, onClose, onCreated }: Props) 
                       onChange={(e) => setNewCatMandatory(e.target.checked)}
                       className="w-4 h-4 rounded accent-[#164B3D] focus:ring-[#52B9A3]"
                     />
-                    <span>Mark category as Mandatory (non-negotiable in PlanForge)</span>
+                    <span>Mark category as Mandatory (non-negotiable in Orchestrix AI)</span>
                   </label>
 
                   {manualCategories.length > 0 && (
@@ -494,15 +494,15 @@ export default function CreateEventModal({ isOpen, onClose, onCreated }: Props) 
                 </div>
               )}
 
-              {/* AI MODE: Mandatory expenses that Gemini + PlanForge must strictly respect */}
+              {/* AI MODE: Mandatory expenses that AI + constraint validator must strictly respect */}
               {mode === 'ai' && (
                 <div className="bg-gray-50/80 rounded-2xl p-4 border border-gray-100 space-y-3">
                   <div>
                     <span className="text-xs font-bold text-[#17252B]">
-                      Mandatory Fixed Expenses (PlanForge Constraints)
+                      Mandatory Fixed Expenses (Budget Constraints)
                     </span>
                     <p className="text-[11px] text-gray-500">
-                      Specify hard baseline costs (e.g. venue deposit) that the AI draft and PlanForge engine must never reduce.
+                      Specify hard baseline costs (e.g. venue deposit) that the AI draft and validation engine must never reduce.
                     </p>
                   </div>
 
@@ -571,7 +571,7 @@ export default function CreateEventModal({ isOpen, onClose, onCreated }: Props) 
                     <span className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full ${
                       draftData.validation?.is_feasible ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'
                     }`}>
-                      PlanForge: {draftData.validation?.overall_status || 'verified'}
+                      Validation: {draftData.validation?.overall_status || 'verified'}
                     </span>
                   </div>
                   <h3 className="text-sm font-bold text-[#17252B] mt-1.5">{draftData.theme}</h3>

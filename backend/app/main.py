@@ -1,5 +1,5 @@
 """
-Aventra FastAPI application entry point.
+Orchestrix AI FastAPI application entry point.
 """
 import logging
 from fastapi import FastAPI
@@ -17,8 +17,8 @@ logging.basicConfig(
 logger = logging.getLogger(__name__)
 
 app = FastAPI(
-    title="Aventra API",
-    description="Aventra — Every event, intelligently orchestrated. Powered by PlanForge.",
+    title="Orchestrix AI API",
+    description="Orchestrix AI — Three Agents. One Flawless Event. An intelligent multi-agent event planning platform.",
     version="1.0.0",
     docs_url="/api/docs",
     redoc_url="/api/redoc",
@@ -45,7 +45,7 @@ app.include_router(replan.router, prefix="/api/v1")
 @app.on_event("startup")
 async def startup():
     """Initialize database on startup."""
-    logger.info("Starting Aventra API server...")
+    logger.info("Starting Orchestrix AI API server...")
     init_db()
     logger.info("Database initialized.")
 
@@ -63,7 +63,7 @@ def health_check():
     from app.services.groq_service import groq_service
     return {
         "status": "ok",
-        "service": "Aventra API",
+        "service": "Orchestrix AI API",
         "version": "1.0.0",
         "groq_available": groq_service.is_available,
         "ai_available": groq_service.is_available,
@@ -74,4 +74,4 @@ def health_check():
 
 @app.get("/")
 def root():
-    return {"message": "Aventra API — Every event, intelligently orchestrated."}
+    return {"message": "Orchestrix AI API — Three Agents. One Flawless Event."}

@@ -197,7 +197,7 @@ export default function Dashboard() {
             No Active Event Selected
           </h2>
           <p className="text-[#66717A] text-sm max-w-md mx-auto mb-6">
-            Get started by creating your first celebration or event with PlanForge constraint optimization.
+            Get started by creating your first celebration or event with Orchestrix AI constraint optimization.
           </p>
           <button
             type="button"

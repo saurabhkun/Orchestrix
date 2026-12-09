@@ -1,4 +1,4 @@
-// API client for Aventra backend
+// API client for Orchestrix AI backend
 import type {
   AIDraftRequest,
   AIDraftResponse,

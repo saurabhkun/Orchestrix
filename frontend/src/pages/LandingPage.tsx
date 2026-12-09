@@ -68,7 +68,7 @@ export default function LandingPage() {
       {/* ─── 1. NAVBAR ────────────────────────────────────────────── */}
       <header className="sticky top-0 z-50 bg-[#FAF9F5]/90 backdrop-blur-md border-b border-gray-200/50 transition-all">
         <div className="max-w-7xl mx-auto px-6 sm:px-10 lg:px-12 h-20 flex items-center justify-between">
-          {/* Left: Aventra Logo + PlanForge Subtitle */}
+          {/* Left: Orchestrix AI Logo + Tagline */}
           <div
             onClick={() => scrollToSection('home')}
             className="flex items-center gap-3 cursor-pointer group select-none"
@@ -83,10 +83,10 @@ export default function LandingPage() {
 
             <div className="flex flex-col">
               <span className="text-xl font-bold tracking-tight text-[#17252B] leading-none">
-                Aventra
+                Orchestrix AI
               </span>
               <span className="text-[10px] text-[#66717A] font-medium tracking-wide mt-1">
-                Powered by PlanForge
+                Three Agents. One Flawless Event.
               </span>
             </div>
           </div>
@@ -198,7 +198,7 @@ export default function LandingPage() {
 
               {/* Description */}
               <p className="text-base sm:text-lg text-[#66717A] leading-relaxed max-w-md font-normal">
-                Aventra helps you plan, organize, and manage every detail of your event — with the power of AI and PlanForge.
+                An intelligent multi-agent event planning platform that plans, budgets, schedules, and reviews events using three specialized AI agents.
               </p>
 
               {/* Action Buttons */}
@@ -385,7 +385,7 @@ export default function LandingPage() {
               Plan your event in four simple steps
             </h2>
             <p className="text-sm text-[#66717A] mt-3">
-              Aventra makes event planning easy, structured, and stress-free.
+              Orchestrix AI makes event planning easy, structured, and stress-free.
             </p>
           </div>
 
@@ -446,7 +446,7 @@ export default function LandingPage() {
               Plan any event, your way
             </h2>
             <p className="text-sm text-[#66717A] mt-3">
-              Aventra is designed for gatherings both intimate and large-scale.
+              Orchestrix AI is designed for gatherings both intimate and large-scale.
             </p>
           </div>
 
@@ -517,18 +517,18 @@ export default function LandingPage() {
         </div>
       </section>
 
-      {/* ─── 5. WHY AVENTRA / FEATURES ────────────────────────────── */}
+      {/* ─── 5. WHY ORCHESTRIX AI / FEATURES ──────────────────────── */}
       <section id="features" className="py-16 sm:py-20 bg-[#FAF9F5]">
         <div className="max-w-7xl mx-auto px-6 sm:px-10 lg:px-12">
           <div className="text-center max-w-2xl mx-auto mb-10 sm:mb-12">
             <span className="inline-flex px-3.5 py-1.5 rounded-full bg-[#E5EFE8] text-[#164B3D] text-[10px] sm:text-xs font-bold tracking-wider uppercase mb-3">
-              Why Aventra
+              Why Orchestrix AI
             </span>
             <h2 className="font-serif-hero text-3xl sm:text-4xl font-bold text-[#17252B] tracking-tight">
               Everything you need for a successful event
             </h2>
             <p className="text-sm text-[#66717A] mt-3 leading-relaxed">
-              From planning to execution, Aventra brings all your event needs together in one simple, intuitive platform.
+              From planning to execution, Orchestrix AI brings all your event needs together in one simple, intuitive platform.
             </p>
           </div>
 
@@ -586,9 +586,9 @@ export default function LandingPage() {
           </div>
 
           <div id="about" className="scroll-mt-28 max-w-3xl mx-auto text-center mt-14 sm:mt-16">
-            <span className="text-xs font-bold uppercase tracking-wider text-[#164B3D]">About Aventra</span>
+            <span className="text-xs font-bold uppercase tracking-wider text-[#164B3D]">About Orchestrix AI</span>
             <p className="text-sm text-[#66717A] mt-3 leading-relaxed">
-              Aventra brings event planning tools together with PlanForge, which helps organize budgets, dependencies, and schedules with constraint-aware planning.
+              Orchestrix AI brings multi-agent event planning together with deterministic constraint validation to organize budgets, dependencies, and schedules.
             </p>
           </div>
         </div>
@@ -632,13 +632,13 @@ export default function LandingPage() {
               <div className="absolute right-0 bottom-0 w-3 h-5 bg-[#52B9A3] rounded-full opacity-90" />
             </div>
             <div>
-              <span className="font-bold text-[#17252B] text-base">Aventra</span>
-              <span className="text-xs text-[#66717A] ml-2">Powered by PlanForge</span>
+              <span className="font-bold text-[#17252B] text-base">Orchestrix AI</span>
+              <span className="text-xs text-[#66717A] ml-2">Three Agents. One Flawless Event.</span>
             </div>
           </div>
 
           <p className="text-xs text-[#66717A]">
-            Every event, intelligently orchestrated. © {new Date().getFullYear()} Aventra.
+            Three Agents. One Flawless Event. © {new Date().getFullYear()} Orchestrix AI.
           </p>
         </div>
       </footer>

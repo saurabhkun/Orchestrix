@@ -101,7 +101,7 @@ export default function Timeline() {
         <div>
           <h1 className="text-2xl font-black text-[#17252B] tracking-tight">Timeline & Milestones</h1>
           <p className="text-xs font-semibold text-gray-500 mt-0.5">
-            PlanForge topological schedule ordering & dependency graphs for {activeEvent.name}
+            Orchestrix AI topological schedule ordering & dependency graphs for {activeEvent.name}
           </p>
         </div>
 
@@ -120,7 +120,7 @@ export default function Timeline() {
         <div className="bg-rose-50 border border-rose-200 rounded-2xl p-4 text-rose-800 text-xs space-y-2">
           <div className="flex items-center gap-2 font-bold text-rose-900">
             <AlertTriangle size={16} />
-            <span>Scheduling Conflicts Detected by PlanForge:</span>
+            <span>Scheduling Conflicts Detected by Orchestrix AI:</span>
           </div>
           <ul className="list-disc list-inside space-y-1">
             {conflicts.map((c: string, idx: number) => (

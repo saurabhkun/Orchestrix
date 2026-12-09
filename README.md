@@ -1,65 +1,64 @@
 <div align="center">
-  <h1>Aventra</h1>
-  <p><strong>Powered by PlanForge</strong></p>
-  <p><em>Every event, intelligently orchestrated.</em></p>
+  <h1>Orchestrix AI</h1>
+  <p><strong>Three Agents. One Flawless Event.</strong></p>
   <p>
-    An event-planning workspace for turning event details into organized tasks, budgets, vendor records, and schedules—with deterministic checks before a revised plan is applied.
+    An intelligent multi-agent event planning platform that plans, budgets, schedules, and reviews events using three specialized AI agents—backed by deterministic constraint checks before any revised plan is applied.
   </p>
   <p>
     <img src="https://img.shields.io/badge/React-19-149ECA?logo=react&logoColor=white" alt="React 19">
     <img src="https://img.shields.io/badge/TypeScript-6-3178C6?logo=typescript&logoColor=white" alt="TypeScript">
     <img src="https://img.shields.io/badge/FastAPI-0.115-009688?logo=fastapi&logoColor=white" alt="FastAPI">
     <img src="https://img.shields.io/badge/Auth-JWT%20%26%20Bcrypt-009688" alt="Auth with JWT and Bcrypt">
-    <img src="https://img.shields.io/badge/PlanForge-OR--Tools-164B3D" alt="PlanForge with OR-Tools">
+    <img src="https://img.shields.io/badge/Validation-Deterministic%20Constraints-164B3D" alt="Deterministic Constraints">
     <img src="https://img.shields.io/badge/AI-Groq-F55036?logo=groq&logoColor=white" alt="Groq">
     <img src="https://img.shields.io/badge/Database-PostgreSQL%20%2F%20SQLite-4169E1?logo=postgresql&logoColor=white" alt="PostgreSQL and SQLite">
   </p>
 </div>
 
+> **Origin & Attribution:** **Orchestrix AI** is an evolved and modified version of the open-source **[Aventra](https://github.com/sruthi-r-22/aventra)** project (originally created by `sruthi-r-22` with its internal `PlanForge` constraint engine). It is **not** entirely original code from scratch; this repository builds upon the Aventra foundation with branding updates, deployment/migration fixes, and constraint-validation refinements.
+
 ## Product preview
 
-The interface uses an understated cream, forest-green, and mint palette. These screenshots show the current application.
-
-**Live demo:** [https://aventra-mocha.vercel.app](https://aventra-mocha.vercel.app/)
+The interface uses an understated cream, forest-green, and mint palette. These screenshots show the workspace interface from the baseline UI.
 
 <p align="center">
-  <img src="docs/images/landing.png" alt="Aventra landing page with the Events, made smarter hero" width="100%">
+  <img src="docs/images/landing.png" alt="Orchestrix AI landing page workspace preview" width="100%">
 </p>
-<p align="center"><em>Landing page · Aventra's event-planning workspace</em></p>
+<p align="center"><em>Landing page · Orchestrix AI event-planning workspace (baseline UI preview)</em></p>
 
 <table>
   <tr>
     <td width="50%" align="center">
-      <img src="docs/images/dashboard.png" alt="Aventra dashboard with event overview, calendar, budget and upcoming tasks" width="100%">
+      <img src="docs/images/dashboard.png" alt="Orchestrix AI dashboard with event overview, calendar, budget and upcoming tasks" width="100%">
       <br><strong>Dashboard</strong>
     </td>
     <td width="50%" align="center">
-      <img src="docs/images/timeline.png" alt="Aventra Timeline showing task execution sequence and milestone" width="100%">
+      <img src="docs/images/timeline.png" alt="Orchestrix AI Timeline showing task execution sequence and milestone" width="100%">
       <br><strong>Timeline &amp; milestones</strong>
     </td>
   </tr>
   <tr>
     <td width="50%" align="center">
-      <img src="docs/images/budget.png" alt="Aventra Budget page with allocations, expense tracker and budget distribution" width="100%">
+      <img src="docs/images/budget.png" alt="Orchestrix AI Budget page with allocations, expense tracker and budget distribution" width="100%">
       <br><strong>Budget management</strong>
     </td>
     <td width="50%" align="center">
-      <img src="docs/images/vendors.png" alt="Aventra Vendor Checklist with booking statuses" width="100%">
+      <img src="docs/images/vendors.png" alt="Orchestrix AI Vendor Checklist with booking statuses" width="100%">
       <br><strong>Vendor checklist</strong>
     </td>
   </tr>
 </table>
 
 <p align="center">
-  <img src="docs/images/ai-workspace.png" alt="Aventra AI Workspace for entering a natural-language event replan request" width="100%">
+  <img src="docs/images/ai-workspace.png" alt="Orchestrix AI Workspace for entering a natural-language event replan request" width="100%">
 </p>
 <p align="center"><em>AI Workspace · preview a proposed revision before deciding whether to apply it</em></p>
 
 The **My Events** and **Tasks** pages are implemented, but screenshots for those pages were not supplied and are not represented here.
 
-## Why Aventra?
+## Why Orchestrix AI?
 
-Planning an event means coordinating dates, people, tasks, costs, and vendors—often across separate tools. Aventra brings those records into one event workspace. It helps organizers track what is planned and committed, while **PlanForge** checks budget and schedule constraints instead of leaving feasibility entirely to a language model.
+Planning an event means coordinating dates, people, tasks, costs, and vendors—often across separate tools. **Orchestrix AI** brings those records into one event workspace. It helps organizers track what is planned and committed, while its internal constraint-validation engine (retained from Aventra's `planforge` module) checks budget and schedule constraints instead of leaving feasibility entirely to a language model.
 
 ## What is implemented
 
@@ -73,11 +72,11 @@ Planning an event means coordinating dates, people, tasks, costs, and vendors—
 - **Vendor checklist** — manually track vendor details, estimated costs, and booking status. This is an organizer-maintained checklist, not a vendor marketplace or matching system.
 - **AI-assisted replanning** — request proposed budget, date, or guest-count changes in natural language; review a preview and feasibility details; then accept or reject.
 - **Plan history** — accepted revisions are saved as plan versions with feasibility details and a change summary.
-- **Constraint-aware acceptance** — infeasible previews are blocked, and the backend acceptance endpoint independently rechecks existing financial exposure before applying a revision.
+- **Constraint-aware acceptance** — infeasible previews are blocked, mandatory budget items are preserved during replanning, and the backend acceptance endpoint independently rechecks existing financial exposure before applying a revision.
 
 ## Authentication and user isolation
 
-Aventra implements user authentication and backend event-ownership checks:
+Orchestrix AI implements user authentication and backend event-ownership checks:
 
 ### Architecture & Security Flow
 
@@ -96,24 +95,24 @@ Aventra implements user authentication and backend event-ownership checks:
 
 ### PostgreSQL Schema & Alembic Migrations
 
-- **`users` Table**: Contains `id` (UUID Primary Key), `email` (unique index), `name`, `hashed_password`, and timestamp columns (`created_at`, `updated_at`).
-- **`events.user_id` Foreign Key**: Binds each event to its owner (`FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE`) with an indexed column for query performance.
-- **Repeatable Migrations**: Managed via **Alembic** (`backend/alembic/versions/001_add_users_and_event_user_id.py`). Supports Neon PostgreSQL transactional DDL in production as well as SQLite batch operations for local development and test runs.
+- **Baseline Schema (`000_initial_schema`)**: Idempotently creates the core tables (`events`, `budget_categories`, `expenses`, `tasks`, `task_dependencies`, `vendors`, `plan_versions`, `activity_records`) and PostgreSQL enum types on fresh databases.
+- **`users` Table & `events.user_id` (`001_users_and_ownership`)**: Creates `users` (`id`, unique `email`, `name`, `hashed_password`, timestamps) and binds each event to its owner (`FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE`) with an indexed `user_id` column.
+- **Repeatable Migrations**: Managed via **Alembic** (`backend/alembic/versions/`). Supports fresh PostgreSQL databases, legacy schemas, and SQLite local development/test runs.
 
-## PlanForge: deterministic checks around proposed plans
+## Deterministic constraint validation (internal `planforge` engine)
 
-PlanForge is Aventra's Python constraint-validation layer. Groq can interpret a planning request and return a structured proposal; PlanForge evaluates applicable budget and schedule conditions before that proposal is presented for acceptance.
+Orchestrix AI retains Aventra's internal Python constraint-validation module (`backend/app/planforge/`). Groq can interpret a planning request and return a structured proposal; the validation engine evaluates applicable budget and schedule conditions before that proposal is presented for acceptance.
 
 ### Implemented checks
 
 | Area | What is checked |
 | --- | --- |
-| Budget allocations | Allocations are evaluated against the total budget. Mandatory and fixed items are preserved; variable allocations may be scaled within the available amount. Infeasible mandatory/fixed requirements report a shortfall. |
-| Task scheduling | Task dependencies are ordered topologically. Circular dependencies, impossible task deadlines, and tasks that finish after the event date are reported as schedule conflicts. |
+| Budget allocations | Allocations are evaluated against the total budget. Mandatory and fixed items are preserved; variable allocations are scaled within the available amount. Infeasible mandatory/fixed requirements report a shortfall. |
+| Task scheduling | Task dependencies are ordered topologically. Circular dependencies, impossible task deadlines, and tasks that finish after the event date are reported as schedule conflicts (including on initial event creation). |
 | Existing financial exposure during replanning | The proposed budget must cover paid expenses and estimated costs for vendors in `booked` or `confirmed` status. Other vendor statuses, including `cancelled`, are excluded from active commitments. |
 | Revision acceptance | A preview marked infeasible cannot be accepted. Acceptance checks financial exposure again on the backend; event data is only updated for an accepted revision. |
 
-**Guest-count limitation:** guest count can be included in a revision preview and applied when accepted, but Aventra does not currently validate guest count against venue capacity, catering limits, or another guest-count constraint. Passing the implemented checks is not a guarantee that every real-world event requirement is satisfied.
+**Guest-count limitation:** guest count can be included in a revision preview and applied when accepted, but Orchestrix AI does not currently validate guest count against venue capacity, catering limits, or another guest-count constraint. Passing the implemented checks is not a guarantee that every real-world event requirement is satisfied.
 
 ### Replanning workflow
 
@@ -121,7 +120,7 @@ PlanForge is Aventra's Python constraint-validation layer. Groq can interpret a 
 flowchart LR
     request["Organizer request"] --> proposal["Groq proposal or template fallback"]
     proposal --> preview["Revision preview"]
-    preview --> plan_checks["PlanForge budget and schedule checks"]
+    preview --> plan_checks["Deterministic budget and schedule checks"]
     preview --> finance_check["Paid expenses and active vendor commitments"]
     plan_checks --> feasible{"All checks pass?"}
     finance_check --> feasible
@@ -138,7 +137,7 @@ flowchart LR
 2. **Create an event** and enter its planning details.
 3. **Organize the plan** by managing tasks, dependencies, budget categories, expenses, vendors, and schedule.
 4. **Request a revision** in the AI Workspace, such as a budget or date change.
-5. **Review the preview** and the deterministic PlanForge feasibility result.
+5. **Review the preview** and the deterministic feasibility result.
 6. **Accept or reject** the proposal. Infeasible revisions are blocked; accepted revisions are saved as a new plan version.
 
 ## System architecture
@@ -151,7 +150,7 @@ flowchart LR
     auth --> services["Application services"]
     services -->|Optional plan generation| groq["Groq or template fallback"]
     groq --> services
-    services --> validator["PlanForge validator"]
+    services --> validator["Constraint validator (app/planforge)"]
     validator --> budget["Budget engine"]
     validator --> schedule["Scheduling engine"]
     budget --> validator
@@ -161,7 +160,7 @@ flowchart LR
     orm --> database["SQLite locally or Neon PostgreSQL"]
 ```
 
-The frontend interacts with the `/api/v1` API using session cookies and in-memory tokens. FastAPI routes authenticate requests and verify event ownership before delegating to application services and SQLAlchemy models. PlanForge performs deterministic validation in the backend; Groq is an optional proposal-generation service, not the source of feasibility decisions.
+The frontend interacts with the `/api/v1` API using session cookies and in-memory tokens. FastAPI routes authenticate requests and verify event ownership before delegating to application services and SQLAlchemy models. Deterministic validation runs in the backend (`app/planforge`); Groq is an optional proposal-generation service, not the source of feasibility decisions.
 
 ## Technology
 
@@ -170,11 +169,11 @@ The frontend interacts with the `/api/v1` API using session cookies and in-memor
 | Frontend | React 19, TypeScript, Vite, Tailwind CSS v4, React Router, Recharts, Lucide |
 | Backend | Python, FastAPI, Pydantic, SQLAlchemy |
 | Authentication & Security | PyJWT (HS256 tokens), bcrypt password hashing, HttpOnly/SameSite session cookies, backend ownership verification |
-| Planning | PlanForge validators; Google OR-Tools for budget allocation, Aventra's deterministic dependency and deadline analysis for scheduling |
+| Planning | Internal `planforge` deterministic validators (proportional budget allocation & dependency/deadline analysis; `ortools` listed in dependencies) |
 | Database & Migrations | Neon PostgreSQL (production) through psycopg, SQLite (local development), Alembic schema migrations |
 | AI | Groq API using the official Python SDK; deterministic template fallback |
-| Testing | Pytest, FastAPI TestClient (73 backend tests in the latest verified run) |
-| Deployment configuration | Vercel frontend, Render web service, Neon PostgreSQL — prepared, not deployed |
+| Testing | Pytest, FastAPI TestClient (88 backend tests) |
+| Deployment configuration | Vercel frontend, Render web service, Neon PostgreSQL — configured, requires provider secrets |
 
 ## Getting started
 
@@ -186,8 +185,8 @@ The frontend interacts with the `/api/v1` API using session cookies and in-memor
 ### 1. Clone the repository
 
 ```bash
-git clone https://github.com/sruthi-r-22/aventra.git
-cd aventra
+git clone https://github.com/saurabhkun/Orchestrix.git
+cd Orchestrix
 ```
 
 ### 2. Set up the backend
@@ -238,7 +237,7 @@ Apply database migrations:
 alembic upgrade head
 ```
 
-This applies the Alembic migration to create the `users` table and the `events.user_id` foreign key. The backend defaults to SQLite (`backend/aventra.db`) when run locally. If `GROQ_API_KEY` is not configured, planning uses the deterministic fallback templates. Never commit `.env` or real credentials.
+This applies the Alembic migrations (`000_initial_schema` and `001_users_and_ownership`) to initialize all tables, including `users` and the `events.user_id` foreign key. The backend defaults to SQLite (`backend/aventra.db`) when run locally. If `GROQ_API_KEY` is not configured, planning uses the deterministic fallback templates. Never commit `.env` or real credentials.
 
 Start the API from `backend/`:
 
@@ -271,9 +270,9 @@ python -m pytest tests/ -q
 
 The test suite covers:
 - `backend/tests/test_auth.py` — user registration, login, logout, password hashing, unauthenticated 401s, cross-user 404s, and legacy NULL event hiding
-- `backend/tests/test_api.py` — authenticated event CRUD, tasks, budget allocations, line-item expenses, and vendor checklist
-- `backend/tests/test_planforge.py` — OR-Tools constraints, dependency topological sorting, and financial exposure rechecks
-- `backend/tests/test_deployment_config.py` — CORS origin normalization and database URL compatibility
+- `backend/tests/test_api.py` — authenticated event CRUD, tasks, budget allocations, line-item expenses, vendor checklist, replan constraints, and initial task schedule validation
+- `backend/tests/test_planforge.py` — budget constraints, dependency topological sorting, and financial exposure rechecks
+- `backend/tests/test_deployment_config.py` — `render.yaml` structure, Alembic migrations, CORS origin normalization, and database URL compatibility
 
 Run the frontend TypeScript check and production bundle from `frontend/`:
 
@@ -283,25 +282,18 @@ npm run build
 
 Event and task API methods use TypeScript request and response types to catch data-shape mismatches during development. Event loading reports failures separately from an empty event list and preserves previously loaded events when a refresh fails for the same signed-in user.
 
-In an isolated SQLite benchmark, event listing for 50 events was reduced from 252 to 6 SQL queries. This is a local benchmark result and should not be interpreted as production database performance.
-
-PlanForge validation and the backend's acceptance checks are safeguards; they do not replace operational review of vendors, contracts, venue capacity, or other real-world requirements.
-
-## Deployment status
-
-**Live frontend:** [https://aventra-mocha.vercel.app](https://aventra-mocha.vercel.app/)
+## Deployment configuration
 
 Deployment configuration is provided for **Vercel** (frontend), **Render Free Web Service** (FastAPI), and **Neon PostgreSQL**.
 
 - `frontend/vercel.json` provides single-page-app route fallback. Configure Vercel with `frontend` as the project root and set `VITE_API_URL` to the Render service origin.
-- `render.yaml` defines the backend root, build/start commands, free plan, health check, and environment variables:
+- `render.yaml` defines the backend root, build/start commands (`alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port $PORT`), free plan, health check (`/api/health`), and environment variables:
   - `PYTHON_VERSION`: Explicitly set to `3.12.8` for OR-Tools compatibility.
   - `DATABASE_URL`: Connection string for the configured PostgreSQL database.
   - `JWT_SECRET_KEY`: JWT signing key generated automatically on Render (`generateValue: true`).
   - `COOKIE_SECURE`: Configured to `"true"` for production HTTPS.
   - `COOKIE_SAMESITE`: Configured to `"none"` to support cross-site session cookies between Vercel and Render.
   - `CORS_ORIGINS`: Allowed frontend origins with credential support.
-- Apply database migrations to Neon PostgreSQL before or during deployment by running `alembic upgrade head` with your production `DATABASE_URL`.
 - PostgreSQL URLs are normalized to use psycopg.
 
 Deployment still requires creating/configuring the provider services and entering your own secret values. See [Render configuration](./render.yaml), [Vercel configuration](./frontend/vercel.json), and the environment templates [`.env.example`](./.env.example) and [`frontend/.env.example`](./frontend/.env.example).
@@ -309,32 +301,32 @@ Deployment still requires creating/configuring the provider services and enterin
 ## Project structure
 
 ```text
-aventra/
+Orchestrix/
 ├── backend/
 │   ├── alembic/                 # Database migration scripts
-│   │   └── versions/            # 001_add_users_and_event_user_id.py
+│   │   └── versions/            # 000_initial_schema.py, 001_add_users_and_event_user_id.py
 │   ├── app/
 │   │   ├── api/                 # Auth, events, budget, tasks, vendors, replanning
 │   │   ├── core/                # JWT utilities, bcrypt security, auth dependencies
 │   │   ├── models/              # User, Event, Task, Budget, Vendor, Plan
-│   │   ├── planforge/           # Budget, scheduling, unified validation
+│   │   ├── planforge/           # Internal budget, scheduling, unified validation engine
 │   │   ├── schemas/             # User, Event, Task, Budget, Vendor schemas
 │   │   ├── services/            # Event, financial, and AI/replan services
 │   │   ├── config.py
 │   │   ├── database.py
 │   │   └── main.py
-│   ├── tests/                   # 73 tests (test_auth, test_api, test_planforge, etc.)
+│   ├── tests/                   # 88 tests (test_auth, test_api, test_planforge, etc.)
 │   ├── alembic.ini
 │   └── requirements.txt
 ├── docs/
-│   └── images/                  # Supplied, optimized application screenshots
+│   └── images/                  # Baseline workspace UI screenshots
 ├── frontend/
 │   ├── src/
 │   │   ├── api/                 # API client with credentials & Bearer fallback
 │   │   ├── components/          # AuthModal, Topbar, layout components
 │   │   ├── context/             # AuthContext, AppContext
 │   │   └── pages/               # Landing, dashboard, events, tasks, budget,
-│   │                            # timeline, vendors, AI Workspace
+│   │                            # timeline, vendors, AI Workspace, settings
 │   ├── .env.example
 │   └── vercel.json
 ├── .env.example
@@ -347,11 +339,11 @@ aventra/
 - Guest-count revisions are supported, but guest counts are not checked against venue capacity or catering constraints.
 - Vendor management is a manual checklist; discovery, ranking, booking, and vendor recommendations are not implemented.
 - Pending replan previews are stored in process memory, so a backend restart invalidates outstanding preview tokens.
+- Multi-agent orchestration across three specialized AI agents is the target brand/product architecture; the current backend implements single-service Groq generation/replanning paired with deterministic validation.
 - Vercel/Render/Neon deployment is configured but still needs provider setup and credentials.
-- Screenshots for **My Events** and **Tasks** are not included; only supplied screenshots are shown above.
 
-## Hackathon context and acknowledgements
+## Acknowledgements & Original Source
 
-Aventra was prepared for **PromptWars Virtual Challenge 5: Celebration & Event Planner**. Vendor tracking is intentionally manual; the project does not implement vendor recommendations, ranking, or matching.
-
-Built with the open-source communities behind React, FastAPI, SQLAlchemy, Google OR-Tools, and the other libraries listed above.
+- **Original Codebase:** **Aventra** by `sruthi-r-22` — <https://github.com/sruthi-r-22/aventra> (originally prepared for *PromptWars Virtual Challenge 5: Celebration & Event Planner*).
+- **Orchestrix AI** is an evolved, rebranded, and modified derivative built on top of that repository, preserving its core architecture and internal `planforge` constraint-validation engine while resolving deployment, migration, and constraint-consistency issues.
+- Built with the open-source communities behind React, FastAPI, SQLAlchemy, Alembic, Google OR-Tools, and Groq.

@@ -147,7 +147,7 @@ export default function Settings() {
               <span>Settings</span>
             </h1>
             <p className="text-xs font-semibold text-[#66717A] mt-1">
-              Configure your active event parameters, workspace preferences, and PlanForge system status.
+              Configure your active event parameters, workspace preferences, and Orchestrix AI system status.
             </p>
           </div>
 
@@ -376,13 +376,13 @@ export default function Settings() {
         </div>
       )}
 
-      {/* Section 2: System & PlanForge Engine Status */}
+      {/* Section 2: System & Constraint Engine Status */}
       <div className="bg-white rounded-3xl border border-[#E2E6DC] p-6 shadow-xs space-y-4">
         <div className="flex items-center justify-between pb-3 border-b border-[#E2E6DC]">
           <div>
             <h2 className="text-base font-bold text-[#17252B] flex items-center gap-2">
               <Server size={18} className="text-[#164B3D]" />
-              <span>System & PlanForge Diagnostic</span>
+              <span>System & Engine Diagnostic</span>
             </h2>
             <p className="text-xs text-[#66717A] mt-0.5">
               Live status of backend services, mathematical engines, and persistent store.
@@ -420,10 +420,10 @@ export default function Settings() {
             </span>
           </div>
 
-          {/* PlanForge Engine */}
+          {/* Constraint Engine */}
           <div className="p-3.5 bg-[#FAF9F5] border border-[#E2E6DC] rounded-2xl space-y-1">
             <span className="text-[10px] uppercase font-bold text-[#66717A] tracking-wider block">
-              PlanForge Engine
+              Constraint Engine
             </span>
             <div className="flex items-center gap-2">
               <span className="w-2.5 h-2.5 rounded-full bg-[#164B3D] ring-2 ring-emerald-100" />
