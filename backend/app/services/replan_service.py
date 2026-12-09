@@ -10,10 +10,9 @@ from sqlalchemy.orm import Session, selectinload
 from app.models.event import Event
 from app.models.budget import BudgetCategory, Expense
 from app.models.task import Task
-from app.models.plan import PlanVersion, ActivityRecord
+from app.models.plan import PlanVersion, ActivityRecord, ReplanPreview
 from app.services.groq_service import groq_service as gemini_service
-from app.planforge.validator import PlanForgeValidator
-from app.planforge.budget_engine import BudgetItem
+from app.services.agent_orchestrator import run_three_agent_replan
 from app.planforge.scheduling_engine import ScheduleTask
 from app.services import event_service
 from app.services.financial_service import get_financial_exposure
@@ -27,8 +26,8 @@ _replan_previews: Dict[str, Dict[str, Any]] = {}
 def _generate_preview_token(event_id: str) -> str:
     """Generate a unique token for a replan preview."""
     import hashlib
-    import time
-    token_str = f"{event_id}:{time.time()}"
+    import uuid
+    token_str = f"{event_id}:{uuid.uuid4().hex}"
     return hashlib.sha256(token_str.encode()).hexdigest()[:32]
 
 
@@ -108,38 +107,6 @@ def preview_replan(
             "revised": revised_guests,
         })
 
-    # Recalculate variable budget allocations if budget changed; never scale fixed or mandatory items
-    revised_categories = []
-    budget_scale = revised_budget / event.total_budget if event.total_budget > 0 else 1.0
-    cat_by_id = {cat.id: cat for cat in categories}
-
-    for cat in categories:
-        revised_amount = cat.allocated_amount
-        if revised_budget > event.total_budget and not cat.is_fixed and not cat.is_mandatory:
-            revised_amount = round(cat.allocated_amount * budget_scale, 2)
-        revised_categories.append({
-            "id": cat.id,
-            "name": cat.name,
-            "original_amount": cat.allocated_amount,
-            "revised_amount": revised_amount,
-            "is_mandatory": cat.is_mandatory,
-            "is_fixed": cat.is_fixed,
-        })
-
-    # PlanForge validation on revised plan
-    budget_items = [
-        BudgetItem(
-            id=cat["id"],
-            name=cat["name"],
-            amount=cat["revised_amount"],
-            is_mandatory=cat["is_mandatory"],
-            is_fixed=cat["is_fixed"],
-            min_amount=(cat_by_id[cat["id"]].min_amount or 0.0) if cat["id"] in cat_by_id else 0.0,
-            max_amount=cat_by_id[cat["id"]].max_amount if cat["id"] in cat_by_id else None,
-        )
-        for cat in revised_categories
-    ]
-
     task_deps = {t.id: [] for t in tasks}
     for task in tasks:
         for dep in task.dependencies:
@@ -157,66 +124,57 @@ def preview_replan(
         for t in tasks
     ]
 
-    try:
-        event_date_obj = datetime.fromisoformat(revised_date).date()
-    except Exception:
-        event_date_obj = date.today()
-
-    validator = PlanForgeValidator()
-    validation = validator.validate_plan(
-        total_budget=revised_budget,
-        budget_items=budget_items,
-        tasks=schedule_tasks,
-        event_date=event_date_obj,
-    )
-    if revised_budget < event.total_budget and validation.budget_result.is_feasible:
-        optimized = validation.budget_result.optimized_allocations
-        for cat_entry in revised_categories:
-            if not cat_entry["is_fixed"] and not cat_entry["is_mandatory"] and cat_entry["id"] in optimized:
-                cat_entry["revised_amount"] = round(optimized[cat_entry["id"]], 2)
-    validation_dict = validator.to_dict(validation)
-
     actual_expenses, vendor_commitments = get_financial_exposure(db, event_id)
-    financial_minimum = actual_expenses + vendor_commitments
-    financial_shortfall = max(0.0, financial_minimum - revised_budget)
-    financial_is_feasible = financial_shortfall == 0
-    financial_feasibility = {
-        "is_feasible": financial_is_feasible,
-        "proposed_budget": revised_budget,
-        "actual_expenses": actual_expenses,
-        "vendor_commitments": vendor_commitments,
-        "minimum_budget": financial_minimum,
-        "shortfall": financial_shortfall,
-    }
-    is_feasible = validation.is_feasible and financial_is_feasible
-    if not financial_is_feasible:
-        financial_violation = (
-            f"Existing actual expenses and booked/confirmed vendor commitments total "
-            f"₹{financial_minimum:,.0f}, exceeding the proposed budget by "
-            f"₹{financial_shortfall:,.0f}."
-        )
-        validation_dict["violations"].append(financial_violation)
-    validation_dict["financial_feasibility"] = financial_feasibility
-    validation_dict["is_feasible"] = is_feasible
-    if not is_feasible:
-        validation_dict["overall_status"] = "infeasible"
+    category_dicts = [
+        {
+            "id": c.id,
+            "name": c.name,
+            "allocated_amount": c.allocated_amount,
+            "is_mandatory": c.is_mandatory,
+            "is_fixed": c.is_fixed,
+            "min_amount": c.min_amount,
+            "max_amount": c.max_amount,
+        }
+        for c in categories
+    ]
 
-    # Get explanation
-    if not financial_is_feasible:
-        explanation = financial_violation
-    elif not validation.is_feasible:
-        explanation = gemini_service.explain_constraint_violation(
-            violation_details=validation_dict,
-            event_name=event.name,
-        )
-    else:
-        explanation = parsed.get("summary", "Changes applied successfully.")
+    workflow_res = run_three_agent_replan(
+        event_name=event.name,
+        event_type=event.event_type,
+        location=event.location or "TBD",
+        change_description=change_description,
+        original_budget=event.total_budget,
+        revised_budget=revised_budget,
+        original_date=event.event_date,
+        revised_date=revised_date,
+        original_guests=event.guest_count,
+        revised_guests=revised_guests,
+        categories=category_dicts,
+        schedule_tasks=schedule_tasks,
+        actual_expenses=actual_expenses,
+        vendor_commitments=vendor_commitments,
+        parsed_summary=parsed.get("summary", "Changes applied successfully."),
+    )
+
+    revised_categories = workflow_res.revised_categories
+    validation_dict = workflow_res.validation_dict
+    is_feasible = workflow_res.is_feasible
+    financial_feasibility = workflow_res.financial_feasibility
+    explanation = workflow_res.explanation
+    agent_workflow = {
+        "strategy": workflow_res.strategy.model_dump(),
+        "agent_trace": [step.model_dump() for step in workflow_res.agent_trace],
+        "final_review": workflow_res.final_review.model_dump(),
+        "revision_rounds": workflow_res.revision_rounds,
+        "unresolved_risks": [r.model_dump() for r in workflow_res.unresolved_risks],
+        "recommendations": workflow_res.recommendations,
+    }
 
     # Build preview
     preview = {
         "event_id": event_id,
         "change_description": change_description,
-        "is_ai_generated": parsed.get("is_ai_generated", False),
+        "is_ai_generated": bool(parsed.get("is_ai_generated", False) or workflow_res.is_ai_generated),
         "original_plan": {
             "total_budget": event.total_budget,
             "event_date": event.event_date,
@@ -245,11 +203,16 @@ def preview_replan(
         "financial_feasibility": financial_feasibility,
         "explanation": explanation,
         "warnings": parsed.get("warnings", []),
+        "agent_workflow": agent_workflow,
+        "risks": [r.model_dump() for r in workflow_res.unresolved_risks],
+        "recommendations": workflow_res.recommendations,
     }
 
-    # Store preview for later acceptance
+    # Store preview both in memory and in DB so serverless workers can resolve tokens
     token = _generate_preview_token(event_id)
     _replan_previews[token] = preview
+    db.add(ReplanPreview(token=token, event_id=event_id, preview_data=json.dumps(preview)))
+    db.commit()
 
     return {"preview_token": token, **preview}
 
@@ -266,6 +229,13 @@ def accept_replan(
     Creates a new plan version. Never overwrites the original.
     """
     preview = _replan_previews.get(preview_token)
+    if not preview:
+        persisted = db.query(ReplanPreview).filter(ReplanPreview.token == preview_token).first()
+        if persisted:
+            try:
+                preview = json.loads(persisted.preview_data)
+            except Exception:
+                preview = None
     if not preview:
         raise ValueError("Invalid or expired preview token. Please generate a new replan preview.")
 
@@ -327,11 +297,17 @@ def accept_replan(
     if notes:
         change_summary += f" Note: {notes}"
 
+    plan_data_payload = {
+        **revised,
+        "is_ai_generated": preview.get("is_ai_generated", False),
+        "agent_workflow": preview.get("agent_workflow"),
+    }
+
     new_version = PlanVersion(
         event_id=event_id,
         version_number=next_version,
         is_active=True,
-        plan_data=json.dumps(revised),
+        plan_data=json.dumps(plan_data_payload),
         feasibility_status=preview["feasibility_status"],
         feasibility_details=json.dumps(preview["feasibility_details"]),
         change_summary=change_summary,
@@ -348,10 +324,11 @@ def accept_replan(
     )
     db.add(activity)
 
+    # Clean up persisted and cached preview
+    db.query(ReplanPreview).filter(ReplanPreview.token == preview_token).delete(synchronize_session=False)
     db.commit()
 
-    # Clean up preview
-    del _replan_previews[preview_token]
+    _replan_previews.pop(preview_token, None)
 
     return {
         "version_number": next_version,

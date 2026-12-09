@@ -16,7 +16,7 @@ from app.models.task import Task, TaskDependency, TaskStatus
 from app.services import event_service, replan_service
 
 # Use in-memory SQLite for tests
-TEST_DATABASE_URL = "sqlite:///./test_aventra.db"
+TEST_DATABASE_URL = "sqlite:///./test_orchestrix.db"
 engine = create_engine(TEST_DATABASE_URL, connect_args={"check_same_thread": False})
 TestingSessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
@@ -857,6 +857,71 @@ class TestReplanAPI:
         assert isinstance(resp.json(), list)
         assert len(resp.json()) >= 1  # Initial version
 
+    def test_replan_preview_and_accept_expose_three_agent_workflow(self, client, sample_event_data):
+        event_data = {**sample_event_data, "planning_mode": "manual", "total_budget": 200000.0}
+        event_id = self._create_event(client, event_data)
+        client.post(
+            f"/api/v1/events/{event_id}/budget/categories",
+            json={"name": "Venue", "allocated_amount": 120000.0, "is_mandatory": True, "is_fixed": True},
+        )
+        client.post(
+            f"/api/v1/events/{event_id}/budget/categories",
+            json={"name": "Decor", "allocated_amount": 80000.0, "is_mandatory": False, "is_fixed": False},
+        )
+
+        preview_resp = client.post(
+            f"/api/v1/events/{event_id}/replan/preview",
+            json={"change_description": "Cut budget to 150000", "new_budget": 150000.0},
+        )
+        assert preview_resp.status_code == 200
+        preview = preview_resp.json()
+        assert "agent_workflow" in preview
+        agents = [step["agent"] for step in preview["agent_workflow"]["agent_trace"]]
+        assert "Mastermind" in agents
+        assert "Workhorse" in agents
+        assert "Devil's Advocate" in agents
+        assert preview["agent_workflow"]["revision_rounds"] == 1
+
+        accept_resp = client.post(
+            f"/api/v1/events/{event_id}/replan/accept",
+            json={"preview_token": preview["preview_token"]},
+        )
+        assert accept_resp.status_code == 200
+
+        details_resp = client.get(f"/api/v1/events/{event_id}/plan-details")
+        assert details_resp.status_code == 200
+        details = details_resp.json()
+        assert details["version_number"] >= 2
+        assert details["agent_workflow"]["revision_rounds"] == 1
+
+    def test_replan_preview_token_survives_memory_reset_via_db_persistence(self, client, sample_event_data):
+        event_data = {**sample_event_data, "planning_mode": "manual", "total_budget": 100000.0}
+        event_id = self._create_event(client, event_data)
+
+        preview_resp = client.post(
+            f"/api/v1/events/{event_id}/replan/preview",
+            json={"change_description": "Increase budget to 120000", "new_budget": 120000.0},
+        )
+        assert preview_resp.status_code == 200
+        token = preview_resp.json()["preview_token"]
+
+        # Simulate serverless cold start / separate worker where in-memory dict is empty
+        replan_service._replan_previews.clear()
+
+        accept_resp = client.post(
+            f"/api/v1/events/{event_id}/replan/accept",
+            json={"preview_token": token},
+        )
+        assert accept_resp.status_code == 200
+        assert client.get(f"/api/v1/events/{event_id}").json()["total_budget"] == 120000.0
+
+        # One-time token cannot be reused after acceptance
+        reuse_resp = client.post(
+            f"/api/v1/events/{event_id}/replan/accept",
+            json={"preview_token": token},
+        )
+        assert reuse_resp.status_code == 400
+
 
 class TestManualAndAIDraftPlanner:
     def test_event_creation_unexpected_error_is_generic(
@@ -958,6 +1023,59 @@ class TestManualAndAIDraftPlanner:
         for task in data["tasks"]:
             assert "due_date" in task
             assert task["due_date"] <= "2027-10-15"
+
+        # Check three-agent workflow, risks, recommendations & estimated notice
+        assert "agent_workflow" in data
+        trace_agents = {step["agent"] for step in data["agent_workflow"]["agent_trace"]}
+        assert {"Mastermind", "Workhorse", "Devil's Advocate"}.issubset(trace_agents)
+        assert isinstance(data["risks"], list)
+        assert isinstance(data["recommendations"], list)
+        assert "estimates" in data["estimated_notice"].lower()
+
+    def test_create_ai_event_persists_dependencies_and_plan_details(self, client):
+        """AI draft approval persists depends_on_indices as TaskDependency rows and stores agent workflow."""
+        draft_req = {
+            "name": "Orchestrix Tech Summit",
+            "event_type": "corporate",
+            "event_date": "2027-10-15",
+            "location": "Hyderabad",
+            "guest_count": 200,
+            "total_budget": 400000.0,
+        }
+        draft = client.post("/api/v1/events/ai-draft", json=draft_req).json()
+
+        create_payload = {
+            **draft_req,
+            "planning_mode": "ai",
+            "initial_categories": draft["budget_categories"],
+            "initial_tasks": draft["tasks"],
+            "initial_vendors": draft["vendor_categories"],
+            "plan_metadata": {
+                "theme": draft["theme"],
+                "description": draft["description"],
+                "planning_notes": draft["planning_notes"],
+                "is_ai_generated": draft["is_ai_generated"],
+                "agent_workflow": draft["agent_workflow"],
+            },
+        }
+        create_resp = client.post("/api/v1/events/", json=create_payload)
+        assert create_resp.status_code == 201
+        event_id = create_resp.json()["id"]
+
+        tasks = client.get(f"/api/v1/events/{event_id}/tasks/").json()
+        assert any(len(t["dependency_ids"]) > 0 for t in tasks)
+
+        details_resp = client.get(f"/api/v1/events/{event_id}/plan-details")
+        assert details_resp.status_code == 200
+        details = details_resp.json()
+        assert details["agent_workflow"] is not None
+        assert len(details["agent_workflow"]["agent_trace"]) >= 3
+        assert "scheduling" in details["validation"]
+        assert len(details["validation"]["scheduling"]["schedule"]) == len(tasks)
+
+        # Unauthenticated access to plan-details must return 401
+        unauth = TestClient(app).get(f"/api/v1/events/{event_id}/plan-details")
+        assert unauth.status_code == 401
 
     def test_create_ai_event_with_approved_draft(self, client):
         """User can submit an approved/edited draft to create an AI event."""

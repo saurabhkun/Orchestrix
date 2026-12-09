@@ -68,6 +68,7 @@ def create_event(
             "planning_notes": result.get("planning_notes", ""),
             "is_ai_generated": result.get("is_ai_generated", False),
             "feasibility": result.get("feasibility", {}),
+            "agent_workflow": result.get("agent_workflow"),
         }
     except ValueError as e:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
@@ -144,6 +145,19 @@ def validate_plan(
     if result is None:
         raise HTTPException(status_code=404, detail="Event not found")
     return result
+
+
+@router.get("/{event_id}/plan-details")
+def get_plan_details(
+    event_id: str,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    """Get persisted 3-agent workflow, risks, recommendations, and live PlanForge validation."""
+    details = event_service.get_event_plan_details(db, event_id, user_id=current_user.id)
+    if details is None:
+        raise HTTPException(status_code=404, detail="Event not found")
+    return details
 
 
 @router.get("/{event_id}/activities")

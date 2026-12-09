@@ -76,6 +76,16 @@ class GroqService:
     def is_available(self) -> bool:
         return self._available
 
+    def chat_json(
+        self,
+        messages: List[Dict[str, str]],
+        *,
+        label: str = "groq call",
+    ) -> Dict[str, Any]:
+        """Public helper returning parsed JSON from Groq with built-in retries."""
+        raw = self._call_groq(messages, label=label)
+        return json.loads(raw)
+
     # ─── Internal: raw Groq call with retries ─────────────────────────────────
 
     def _call_groq(

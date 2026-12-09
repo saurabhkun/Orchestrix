@@ -229,8 +229,8 @@ frontend/dist/
 *.db
 *.sqlite
 *.sqlite3
-aventra.db
-test_aventra.db
-backend/aventra.db
-backend/test_aventra.db
+orchestrix.db
+test_orchestrix.db
+backend/orchestrix.db
+backend/test_orchestrix.db
 

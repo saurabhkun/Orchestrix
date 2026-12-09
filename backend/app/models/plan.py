@@ -36,3 +36,15 @@ class ActivityRecord(Base):
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
     event = relationship("Event", back_populates="activities")
+
+
+class ReplanPreview(Base):
+    """Persisted replan preview snapshot so tokens work across serverless instances."""
+    __tablename__ = "replan_previews"
+
+    token = Column(String(64), primary_key=True)
+    event_id = Column(String, ForeignKey("events.id", ondelete="CASCADE"), nullable=False, index=True)
+    preview_data = Column(Text, nullable=False)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+    event = relationship("Event", back_populates="replan_previews")

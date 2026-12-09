@@ -39,9 +39,10 @@ export interface EventCreateRequest {
   initial_categories?: Record<string, unknown>[] | null;
   initial_tasks?: Record<string, unknown>[] | null;
   initial_vendors?: Record<string, unknown>[] | null;
+  plan_metadata?: Record<string, unknown> | null;
 }
 
-export type AIDraftRequest = Omit<EventCreateRequest, 'planning_mode' | 'initial_categories' | 'initial_tasks' | 'initial_vendors'>;
+export type AIDraftRequest = Omit<EventCreateRequest, 'planning_mode' | 'initial_categories' | 'initial_tasks' | 'initial_vendors' | 'plan_metadata'>;
 
 export interface EventUpdateRequest {
   name?: string | null;
@@ -52,6 +53,63 @@ export interface EventUpdateRequest {
   description?: string | null;
   preferences?: string | null;
   status?: EventStatus | null;
+}
+
+export interface AgentTraceStep {
+  agent: string;
+  role: string;
+  round: number;
+  status: string;
+  summary: string;
+  findings: string[];
+  feedback: string[];
+  changes_made: string[];
+}
+
+export interface RiskItem {
+  severity: string;
+  category: string;
+  title: string;
+  description: string;
+  mitigation: string;
+  source: string;
+}
+
+export interface AgentWorkflow {
+  strategy?: {
+    theme?: string;
+    description?: string;
+    event_pillars?: string[];
+    missed_requirements?: string[];
+    recommended_categories?: string[];
+    key_milestones?: string[];
+    strategy_notes?: string;
+  };
+  agent_trace: AgentTraceStep[];
+  final_review?: {
+    verdict: string;
+    overall_assessment: string;
+    critical_issues: string[];
+    risks: RiskItem[];
+    recommendations: string[];
+    requires_revision: boolean;
+  };
+  revision_rounds: number;
+  unresolved_risks: RiskItem[];
+  recommendations: string[];
+}
+
+export interface EventPlanDetails {
+  event_id: string;
+  version_number: number;
+  feasibility_status: string;
+  theme?: string | null;
+  description?: string | null;
+  planning_notes?: string | null;
+  is_ai_generated: boolean;
+  agent_workflow?: AgentWorkflow | null;
+  validation?: Record<string, any> | null;
+  estimated_notice?: string;
 }
 
 export interface EventCreateResponse {
@@ -69,6 +127,7 @@ export interface EventCreateResponse {
   planning_notes: string;
   is_ai_generated: boolean;
   feasibility: Record<string, unknown>;
+  agent_workflow?: AgentWorkflow | null;
 }
 
 export interface AIDraftResponse {
@@ -80,6 +139,10 @@ export interface AIDraftResponse {
   planning_notes: string;
   is_ai_generated: boolean;
   validation: Record<string, unknown>;
+  agent_workflow?: AgentWorkflow | null;
+  risks?: RiskItem[];
+  recommendations?: string[];
+  estimated_notice?: string;
 }
 
 export type TaskStatus = 'pending' | 'in_progress' | 'completed' | 'blocked' | 'overdue';

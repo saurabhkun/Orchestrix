@@ -460,7 +460,7 @@ export default function Settings() {
               <span className="text-xs font-bold text-[#17252B]">SQLite</span>
             </div>
             <span className="text-[10px] text-[#66717A] block">
-              aventra.db local
+              Local SQLite store
             </span>
           </div>
         </div>

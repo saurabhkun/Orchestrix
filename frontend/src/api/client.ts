@@ -5,6 +5,7 @@ import type {
   EventCreateRequest,
   EventCreateResponse,
   EventItem,
+  EventPlanDetails,
   EventUpdateRequest,
   TaskCreateRequest,
   TaskItem,
@@ -75,6 +76,7 @@ export const api = {
   updateEvent: (id: string, data: EventUpdateRequest) => request<EventItem>(`/events/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
   deleteEvent: (id: string) => request<void>(`/events/${id}`, { method: 'DELETE' }),
   validatePlan: (id: string) => request<any>(`/events/${id}/validate`, { method: 'POST' }),
+  getPlanDetails: (id: string) => request<EventPlanDetails>(`/events/${id}/plan-details`),
   getActivities: (id: string) => request<any[]>(`/events/${id}/activities`),
 
   // Budget

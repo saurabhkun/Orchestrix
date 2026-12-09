@@ -56,3 +56,4 @@ class Event(Base):
     vendors = relationship("Vendor", back_populates="event", cascade="all, delete-orphan")
     plan_versions = relationship("PlanVersion", back_populates="event", cascade="all, delete-orphan")
     activities = relationship("ActivityRecord", back_populates="event", cascade="all, delete-orphan")
+    replan_previews = relationship("ReplanPreview", back_populates="event", cascade="all, delete-orphan")

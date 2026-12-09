@@ -15,6 +15,7 @@ export default function Budget() {
 
   const [budgetData, setBudgetData] = useState<any>(null);
   const [expenses, setExpenses] = useState<any[]>([]);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   // Category modal
   const [showCatModal, setShowCatModal] = useState(false);
@@ -122,11 +123,13 @@ export default function Budget() {
 
   const handleTogglePaid = async (exp: any) => {
     if (!activeEventId) return;
+    setActionError(null);
     try {
       await api.updateExpense(activeEventId, exp.id, { is_paid: !exp.is_paid });
       await loadBudget();
+      refreshActiveEvent();
     } catch (err: any) {
-      console.error(err);
+      setActionError(err.message || 'Failed to update expense payment status.');
     }
   };
 
@@ -185,6 +188,17 @@ export default function Budget() {
       </div>
 
       {/* Overspending / Constraint Alert */}
+      {actionError && (
+        <div role="alert" className="p-4 bg-rose-50 border border-rose-200 rounded-2xl flex items-center justify-between gap-3 text-rose-700 text-xs">
+          <div className="flex items-center gap-2">
+            <AlertCircle size={16} className="shrink-0" />
+            <span>{actionError}</span>
+          </div>
+          <button type="button" onClick={() => setActionError(null)} className="font-bold underline cursor-pointer">
+            Dismiss
+          </button>
+        </div>
+      )}
       {isOverAllocated && (
         <div className="p-4 bg-rose-50 border border-rose-200 rounded-2xl flex items-center gap-3 text-rose-700">
           <AlertCircle size={20} className="shrink-0" />

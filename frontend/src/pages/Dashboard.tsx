@@ -16,9 +16,12 @@ import {
   Store,
   AlertTriangle,
   Lightbulb,
+  LogOut,
+  ShieldAlert,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
-import type { TaskStatus } from '../api/types';
+import { useAuth } from '../context/AuthContext';
+import type { EventPlanDetails, TaskStatus } from '../api/types';
 import api from '../api/client';
 import CreateEventModal from '../components/CreateEventModal';
 import { formatINR, formatDate } from '../utils/format';
@@ -65,11 +68,13 @@ interface EventActivity {
 export default function Dashboard() {
   const { events, activeEvent, activeEventId, setActiveEventId, refreshActiveEvent, refreshEvents } =
     useApp();
+  const { user, logout } = useAuth();
   const navigate = useNavigate();
 
   const [budgetData, setBudgetData] = useState<any>(null);
   const [tasks, setTasks] = useState<any[]>([]);
   const [vendors, setVendors] = useState<any[]>([]);
+  const [planDetails, setPlanDetails] = useState<EventPlanDetails | null>(null);
   const [showEventDropdown, setShowEventDropdown] = useState(false);
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [openHeaderMenu, setOpenHeaderMenu] = useState<'notifications' | 'profile' | null>(null);
@@ -141,16 +146,18 @@ export default function Dashboard() {
     let mounted = true;
     async function loadData() {
       try {
-        const [b, t, v] = await Promise.all([
+        const [b, t, v, pd] = await Promise.all([
           api.getBudget(activeEventId!).catch(() => null),
           api.listTasks(activeEventId!).catch(() => []),
           api.listVendors(activeEventId!).catch(() => []),
+          api.getPlanDetails(activeEventId!).catch(() => null),
         ]);
 
         if (mounted) {
           setBudgetData(b);
           setTasks(t);
           setVendors(v);
+          setPlanDetails(pd);
         }
       } catch (err) {
         console.error('Error loading dashboard data', err);
@@ -320,7 +327,7 @@ export default function Dashboard() {
         </div>
 
         {/* Header Right Actions */}
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           {/* Active Event Selector Dropdown */}
           <div className="relative">
             <button
@@ -453,13 +460,13 @@ export default function Dashboard() {
                 onClick={() =>
                   setOpenHeaderMenu((current) => (current === 'profile' ? null : 'profile'))
                 }
-                className="w-10 h-10 rounded-full bg-[#E5EFE8] text-[#164B3D] flex items-center justify-center text-sm font-bold border border-[#CCE4DA] hover:bg-[#D8E9E1] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#52B9A3]"
-                aria-label="Profile menu for Organizer"
+                className="w-10 h-10 rounded-full bg-[#E5EFE8] text-[#164B3D] flex items-center justify-center text-sm font-bold border border-[#CCE4DA] hover:bg-[#D8E9E1] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#52B9A3] cursor-pointer"
+                aria-label={`Profile menu for ${user?.name || 'Organizer'}`}
                 aria-haspopup="menu"
                 aria-expanded={openHeaderMenu === 'profile'}
                 aria-controls="dashboard-profile-menu"
               >
-                O
+                {(user?.name || 'O').slice(0, 2).toUpperCase()}
               </button>
               {openHeaderMenu === 'profile' && (
                 <div
@@ -468,7 +475,12 @@ export default function Dashboard() {
                   aria-label="Profile menu"
                   className="absolute right-0 top-full mt-2 z-50 w-56 max-w-[calc(100vw-3rem)] rounded-2xl border border-[#E2E6DC] bg-white p-2 shadow-xl"
                 >
-                  <p className="px-3 py-2 text-sm font-bold text-[#17252B]">Organizer</p>
+                  <div className="px-3 py-2">
+                    <p className="text-sm font-bold text-[#17252B] truncate">{user?.name || 'Organizer'}</p>
+                    {user?.email && (
+                      <p className="text-[11px] text-[#66717A] truncate">{user.email}</p>
+                    )}
+                  </div>
                   <div className="my-1 border-t border-[#E2E6DC]" />
                   <button
                     type="button"
@@ -477,7 +489,7 @@ export default function Dashboard() {
                       setOpenHeaderMenu(null);
                       navigate('/events');
                     }}
-                    className="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-left text-sm text-[#66717A] transition-colors hover:bg-[#E5EFE8] hover:text-[#164B3D] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#52B9A3]"
+                    className="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-left text-sm text-[#66717A] transition-colors hover:bg-[#E5EFE8] hover:text-[#164B3D] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#52B9A3] cursor-pointer"
                   >
                     <CalendarIcon size={15} />
                     My Events
@@ -489,10 +501,24 @@ export default function Dashboard() {
                       setOpenHeaderMenu(null);
                       navigate('/dashboard');
                     }}
-                    className="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-left text-sm text-[#66717A] transition-colors hover:bg-[#E5EFE8] hover:text-[#164B3D] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#52B9A3]"
+                    className="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-left text-sm text-[#66717A] transition-colors hover:bg-[#E5EFE8] hover:text-[#164B3D] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#52B9A3] cursor-pointer"
                   >
                     <LayoutDashboard size={15} />
                     Dashboard
+                  </button>
+                  <div className="my-1 border-t border-[#E2E6DC]" />
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={async () => {
+                      setOpenHeaderMenu(null);
+                      await logout();
+                      navigate('/');
+                    }}
+                    className="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-left text-sm text-rose-600 transition-colors hover:bg-rose-50 cursor-pointer"
+                  >
+                    <LogOut size={15} />
+                    Sign Out
                   </button>
                 </div>
               )}
@@ -954,6 +980,39 @@ export default function Dashboard() {
               )}
             </div>
           </div>
+
+          {/* Three-Agent Review & Risks Summary */}
+          {planDetails?.agent_workflow && (
+            <div className="rounded-3xl border border-[#E2E6DC] bg-white p-5 shadow-xs space-y-3">
+              <div className="flex items-center justify-between">
+                <h3 className="font-bold text-[#17252B] text-sm flex items-center gap-2">
+                  <ShieldAlert size={15} className="text-[#164B3D]" />
+                  <span>Three-Agent Risk Review</span>
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => navigate('/ai-workspace?tab=agents')}
+                  className="text-xs font-semibold text-[#164B3D] hover:underline cursor-pointer"
+                >
+                  Inspect Agents
+                </button>
+              </div>
+              <p className="text-xs text-[#66717A] leading-relaxed">
+                {planDetails.agent_workflow.final_review?.overall_assessment ||
+                  'Mastermind, Workhorse, and Devil’s Advocate reviewed this plan.'}
+              </p>
+              {(planDetails.agent_workflow.unresolved_risks || []).slice(0, 2).map((risk, idx) => (
+                <div key={idx} className="rounded-xl bg-[#FAF9F5] border border-[#E2E6DC] px-3 py-2 text-xs">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-bold text-[#17252B] truncate">{risk.title}</span>
+                    <span className="text-[10px] font-bold uppercase text-amber-800 bg-amber-100 px-1.5 py-0.5 rounded-full shrink-0">
+                      {risk.severity}
+                    </span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
 
           {/* AI Workspace entry */}
           <div className="rounded-3xl border border-[#CCE4DA] bg-[#E5EFE8] p-5 shadow-xs">

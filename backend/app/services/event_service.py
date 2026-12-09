@@ -16,6 +16,7 @@ from app.models.plan import PlanVersion, ActivityRecord
 from app.schemas.event import EventCreate, EventUpdate, AIDraftRequest, AIDraftResponse
 from app.services.groq_service import groq_service as gemini_service, EventPlanAI
 from app.services.financial_service import calculate_actual_expenses
+from app.services.agent_orchestrator import run_three_agent_planning
 from app.planforge.validator import PlanForgeValidator
 from app.planforge.budget_engine import BudgetItem
 from app.planforge.scheduling_engine import ScheduleTask
@@ -104,10 +105,11 @@ def _stagger_task_deadlines(task_count: int, event_date_str: str, today: Optiona
 
 def generate_ai_draft(event_data: AIDraftRequest) -> Dict[str, Any]:
     """
-    Generate an AI plan draft for review and editing before approval.
+    Generate an AI plan draft using the three-agent pipeline (Mastermind,
+    Workhorse, Devil's Advocate) for review and editing before approval.
     Does not persist to database until user accepts.
     """
-    plan: EventPlanAI = gemini_service.generate_event_plan(
+    result = run_three_agent_planning(
         event_type=event_data.event_type.value,
         event_name=event_data.name,
         total_budget=event_data.total_budget,
@@ -118,18 +120,22 @@ def generate_ai_draft(event_data: AIDraftRequest) -> Dict[str, Any]:
         preferences=event_data.preferences,
         mandatory_expenses=event_data.mandatory_expenses,
     )
+    plan = result.execution_plan
 
-    # Stagger task deadlines prior to event date
+    # Ensure every task has a valid pre-event deadline
     deadlines = _stagger_task_deadlines(len(plan.tasks), event_data.event_date)
     tasks_with_deadlines = []
     for idx, t in enumerate(plan.tasks):
+        dep_indices = [d for d in (t.depends_on_indices or []) if 0 <= d < len(plan.tasks) and d != idx]
         tasks_with_deadlines.append({
             "name": t.name,
             "description": t.description,
             "priority": t.priority,
             "duration_days": t.duration_days,
             "is_milestone": t.is_milestone,
-            "due_date": deadlines[idx] if idx < len(deadlines) else event_data.event_date,
+            "due_date": t.due_date or (deadlines[idx] if idx < len(deadlines) else event_data.event_date),
+            "depends_on_indices": dep_indices,
+            "depends_on_names": [plan.tasks[d].name for d in dep_indices],
             "notes": t.notes,
         })
 
@@ -153,7 +159,7 @@ def generate_ai_draft(event_data: AIDraftRequest) -> Dict[str, Any]:
         for v in plan.vendor_categories
     ]
 
-    # Validate draft constraints
+    # Validate draft constraints authoritatively with PlanForge
     validator = PlanForgeValidator()
     budget_items = [
         BudgetItem(
@@ -177,7 +183,7 @@ def generate_ai_draft(event_data: AIDraftRequest) -> Dict[str, Any]:
             name=t["name"],
             duration_days=int(t.get("duration_days") or 1),
             due_date=_parse_optional_date(t.get("due_date")),
-            dependency_ids=[],
+            dependency_ids=[f"draft_task_{d}" for d in (t.get("depends_on_indices") or [])],
             is_milestone=bool(t.get("is_milestone", False)),
         )
         for i, t in enumerate(tasks_with_deadlines)
@@ -190,6 +196,16 @@ def generate_ai_draft(event_data: AIDraftRequest) -> Dict[str, Any]:
         event_date=event_date_obj,
     )
 
+    risks = [r.model_dump() for r in result.unresolved_risks]
+    agent_workflow = {
+        "strategy": result.strategy.model_dump(),
+        "agent_trace": [s.model_dump() for s in result.agent_trace],
+        "final_review": result.final_review.model_dump(),
+        "revision_rounds": result.revision_rounds,
+        "unresolved_risks": risks,
+        "recommendations": result.recommendations,
+    }
+
     return {
         "theme": plan.theme,
         "description": plan.description,
@@ -197,8 +213,15 @@ def generate_ai_draft(event_data: AIDraftRequest) -> Dict[str, Any]:
         "tasks": tasks_with_deadlines,
         "vendor_categories": vendor_list,
         "planning_notes": plan.planning_notes,
-        "is_ai_generated": plan.is_ai_generated,
+        "is_ai_generated": result.is_ai_generated,
         "validation": validator.to_dict(validation),
+        "agent_workflow": agent_workflow,
+        "risks": risks,
+        "recommendations": result.recommendations,
+        "estimated_notice": (
+            "Budget allocations and vendor suggestions are illustrative estimates; "
+            "vendor availability and confirmed prices are not verified."
+        ),
     }
 
 
@@ -356,18 +379,21 @@ def create_event(db: Session, event_data: EventCreate, user_id: Optional[str] = 
         }
 
     # ─── MODE B: AI PLANNER ───────────────────────────────────────────────────
-    # If pre-approved categories and tasks were provided, use them; otherwise generate
+    # If pre-approved categories and tasks were provided, use them; otherwise run 3-agent pipeline
+    agent_workflow: Optional[Dict[str, Any]] = None
     if event_data.initial_categories and event_data.initial_tasks:
         categories_data = event_data.initial_categories
         tasks_data = event_data.initial_tasks
         vendors_data = event_data.initial_vendors or []
-        theme = event_data.description or "Custom AI Plan"
-        desc = event_data.description or "Approved draft plan."
-        notes = "Created from approved AI draft."
-        is_ai = True
+        plan_meta = event_data.plan_metadata or {}
+        theme = plan_meta.get("theme") or event_data.description or "Custom AI Plan"
+        desc = plan_meta.get("description") or event_data.description or "Approved draft plan."
+        notes = plan_meta.get("planning_notes") or "Created from approved AI draft."
+        is_ai = bool(plan_meta.get("is_ai_generated", True))
+        agent_workflow = plan_meta.get("agent_workflow")
     else:
-        # Generate plan via Gemini or deterministic fallback
-        plan: EventPlanAI = gemini_service.generate_event_plan(
+        # Generate plan via Three-Agent Orchestrator or deterministic fallback
+        multi_result = run_three_agent_planning(
             event_type=event_data.event_type.value,
             event_name=event_data.name,
             total_budget=event_data.total_budget,
@@ -378,6 +404,7 @@ def create_event(db: Session, event_data: EventCreate, user_id: Optional[str] = 
             preferences=event_data.preferences,
             mandatory_expenses=event_data.mandatory_expenses,
         )
+        plan = multi_result.execution_plan
         categories_data = [
             {
                 "name": c.name,
@@ -388,7 +415,6 @@ def create_event(db: Session, event_data: EventCreate, user_id: Optional[str] = 
             }
             for c in plan.budget_categories
         ]
-        # Calculate realistic staggered preparation deadlines
         deadlines = _stagger_task_deadlines(len(plan.tasks), event_data.event_date)
         tasks_data = [
             {
@@ -397,7 +423,8 @@ def create_event(db: Session, event_data: EventCreate, user_id: Optional[str] = 
                 "priority": t.priority,
                 "duration_days": t.duration_days,
                 "is_milestone": t.is_milestone,
-                "due_date": deadlines[idx] if idx < len(deadlines) else event_data.event_date,
+                "due_date": t.due_date or (deadlines[idx] if idx < len(deadlines) else event_data.event_date),
+                "depends_on_indices": t.depends_on_indices,
                 "notes": t.notes,
             }
             for idx, t in enumerate(plan.tasks)
@@ -413,7 +440,15 @@ def create_event(db: Session, event_data: EventCreate, user_id: Optional[str] = 
         theme = plan.theme
         desc = plan.description
         notes = plan.planning_notes
-        is_ai = plan.is_ai_generated
+        is_ai = multi_result.is_ai_generated
+        agent_workflow = {
+            "strategy": multi_result.strategy.model_dump(),
+            "agent_trace": [s.model_dump() for s in multi_result.agent_trace],
+            "final_review": multi_result.final_review.model_dump(),
+            "revision_rounds": multi_result.revision_rounds,
+            "unresolved_risks": [r.model_dump() for r in multi_result.unresolved_risks],
+            "recommendations": multi_result.recommendations,
+        }
 
     # Persist budget categories
     for cat in categories_data:
@@ -448,10 +483,15 @@ def create_event(db: Session, event_data: EventCreate, user_id: Optional[str] = 
         db.flush()
         created_ai_task_ids = {t.id for t in ai_tasks}
         for task, task_info in zip(ai_tasks, tasks_data):
-            dep_ids = [
-                dep_id for dep_id in (task_info.get("dependency_ids") or [])
-                if dep_id in created_ai_task_ids and dep_id != task.id
-            ]
+            dep_ids: List[str] = []
+            for dep_id in (task_info.get("dependency_ids") or []):
+                if dep_id in created_ai_task_ids and dep_id != task.id and dep_id not in dep_ids:
+                    dep_ids.append(dep_id)
+            for dep_idx in (task_info.get("depends_on_indices") or []):
+                if isinstance(dep_idx, int) and 0 <= dep_idx < len(ai_tasks):
+                    target_id = ai_tasks[dep_idx].id
+                    if target_id != task.id and target_id not in dep_ids:
+                        dep_ids.append(target_id)
             if dep_ids:
                 ai_task_deps[task.id] = dep_ids
                 for dep_id in dep_ids:
@@ -498,6 +538,7 @@ def create_event(db: Session, event_data: EventCreate, user_id: Optional[str] = 
             "description": desc,
             "planning_notes": notes,
             "is_ai_generated": is_ai,
+            "agent_workflow": agent_workflow,
         }),
         feasibility_status=validation.overall_status,
         feasibility_details=json.dumps(validation_dict),
@@ -523,6 +564,7 @@ def create_event(db: Session, event_data: EventCreate, user_id: Optional[str] = 
         "planning_notes": notes,
         "is_ai_generated": is_ai,
         "feasibility": validation_dict,
+        "agent_workflow": agent_workflow,
     }
 
 
@@ -758,3 +800,45 @@ def validate_event_plan(db: Session, event_id: str, user_id: Optional[str] = Non
         db.commit()
 
     return result_dict
+
+
+def get_event_plan_details(
+    db: Session,
+    event_id: str,
+    user_id: Optional[str] = None,
+) -> Optional[Dict[str, Any]]:
+    """Return latest plan metadata, persisted 3-agent workflow, and fresh PlanForge validation."""
+    event = get_event(db, event_id, user_id=user_id)
+    if not event:
+        return None
+
+    validation = validate_event_plan(db, event_id, user_id=user_id)
+    latest_plan = (
+        db.query(PlanVersion)
+        .filter(PlanVersion.event_id == event_id)
+        .order_by(PlanVersion.version_number.desc())
+        .first()
+    )
+
+    plan_data: Dict[str, Any] = {}
+    if latest_plan and latest_plan.plan_data:
+        try:
+            plan_data = json.loads(latest_plan.plan_data)
+        except Exception:
+            plan_data = {}
+
+    return {
+        "event_id": event_id,
+        "version_number": latest_plan.version_number if latest_plan else 1,
+        "feasibility_status": validation["overall_status"] if validation else "unknown",
+        "theme": plan_data.get("theme"),
+        "description": plan_data.get("description") or event.description,
+        "planning_notes": plan_data.get("planning_notes"),
+        "is_ai_generated": bool(plan_data.get("is_ai_generated", False)),
+        "agent_workflow": plan_data.get("agent_workflow"),
+        "validation": validation,
+        "estimated_notice": (
+            "Budget allocations and vendor suggestions are illustrative estimates; "
+            "vendor availability and confirmed prices are not verified."
+        ),
+    }

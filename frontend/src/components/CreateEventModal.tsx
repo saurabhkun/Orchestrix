@@ -8,6 +8,7 @@ import api from '../api/client';
 import type { EventType } from '../api/types';
 import { useApp } from '../context/AppContext';
 import { formatINR } from '../utils/format';
+import AgentWorkflowPanel from './AgentWorkflowPanel';
 
 interface Props {
   isOpen: boolean;
@@ -201,6 +202,15 @@ export default function CreateEventModal({ isOpen, onClose, onCreated }: Props) 
         initial_categories: draftCategories,
         initial_tasks: draftTasks,
         initial_vendors: draftData?.vendor_categories || undefined,
+        plan_metadata: draftData
+          ? {
+              theme: draftData.theme,
+              description: draftData.description,
+              planning_notes: draftData.planning_notes,
+              is_ai_generated: draftData.is_ai_generated,
+              agent_workflow: draftData.agent_workflow || null,
+            }
+          : undefined,
       };
 
       const result = await api.createEvent(payload);
@@ -208,6 +218,8 @@ export default function CreateEventModal({ isOpen, onClose, onCreated }: Props) 
       if (result.id) {
         setActiveEventId(result.id);
       }
+      setAiStep('inputs');
+      setDraftData(null);
       onCreated?.(result);
       onClose();
     } catch (err: any) {
@@ -225,7 +237,7 @@ export default function CreateEventModal({ isOpen, onClose, onCreated }: Props) 
           <div>
             <h2 className="text-xl font-black text-[#17252B] tracking-tight">Create New Event</h2>
             <p className="text-xs text-gray-500 mt-0.5">
-              Choose your preferred workflow: build manually from scratch or synthesize with Gemini AI.
+              Choose your preferred workflow: build manually from scratch or orchestrate with our three AI agents.
             </p>
           </div>
           <button
@@ -296,6 +308,25 @@ export default function CreateEventModal({ isOpen, onClose, onCreated }: Props) 
           {/* STEP 1: Inputs for either Manual or AI mode */}
           {aiStep === 'inputs' && (
             <div className="space-y-4">
+              {loading && mode === 'ai' && (
+                <div role="status" className="rounded-2xl border border-[#CCE4DA] bg-[#E5EFE8] p-4 space-y-2">
+                  <div className="flex items-center gap-2 text-xs font-bold text-[#164B3D]">
+                    <div className="w-4 h-4 border-2 border-[#164B3D]/30 border-t-[#164B3D] rounded-full animate-spin" />
+                    <span>Running Three-Agent Collaboration Pipeline...</span>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-[11px] text-[#17252B]">
+                    <div className="bg-white/80 rounded-xl px-3 py-2 border border-white">
+                      <strong>1. Mastermind</strong> — Strategizing event & gaps
+                    </div>
+                    <div className="bg-white/80 rounded-xl px-3 py-2 border border-white">
+                      <strong>2. Workhorse</strong> — Building budget, tasks & DAG
+                    </div>
+                    <div className="bg-white/80 rounded-xl px-3 py-2 border border-white">
+                      <strong>3. Devil&apos;s Advocate</strong> — Reviewing risks & revising
+                    </div>
+                  </div>
+                </div>
+              )}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-[11px] font-bold text-gray-700 uppercase tracking-wider mb-1">
@@ -566,7 +597,7 @@ export default function CreateEventModal({ isOpen, onClose, onCreated }: Props) 
                         ? 'bg-[#164B3D] text-white'
                         : 'bg-amber-100 text-amber-900 border border-amber-300'
                     }`}>
-                      {draftData.is_ai_generated ? '✨ Gemini AI Draft' : '📋 Deterministic Template Draft (API Key Not Configured)'}
+                      {draftData.is_ai_generated ? '✨ Three-Agent AI Draft' : '📋 Deterministic 3-Stage Fallback Draft'}
                     </span>
                     <span className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full ${
                       draftData.validation?.is_feasible ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'
@@ -585,6 +616,14 @@ export default function CreateEventModal({ isOpen, onClose, onCreated }: Props) 
                   <RotateCcw size={12} /> Edit Inputs
                 </button>
               </div>
+
+              {/* Three-Agent Collaboration Trace, Risks & Recommendations */}
+              <AgentWorkflowPanel
+                workflow={draftData.agent_workflow}
+                validation={draftData.validation}
+                isAiGenerated={draftData.is_ai_generated}
+                estimatedNotice={draftData.estimated_notice}
+              />
 
               {/* Editable Budget Allocations */}
               <div className="bg-white rounded-2xl p-4 border border-gray-200 space-y-3">
@@ -663,6 +702,11 @@ export default function CreateEventModal({ isOpen, onClose, onCreated }: Props) 
                           }}
                           className="w-full bg-white px-2 py-1 rounded-lg border border-gray-200 text-xs font-bold text-[#17252B] focus:outline-none focus:border-[#52B9A3] focus:ring-1 focus:ring-[#52B9A3]/30"
                         />
+                        {Array.isArray(t.depends_on_names) && t.depends_on_names.length > 0 && (
+                          <div className="mt-1 text-[10px] text-[#164B3D] font-medium">
+                            Depends on: {t.depends_on_names.join(', ')}
+                          </div>
+                        )}
                       </div>
                       <div className="flex items-center gap-2 shrink-0">
                         <span className="text-[10px] text-gray-400 font-semibold uppercase">Deadline:</span>
@@ -688,6 +732,27 @@ export default function CreateEventModal({ isOpen, onClose, onCreated }: Props) 
                   ))}
                 </div>
               </div>
+              {/* Unconfirmed Vendor Suggestions */}
+              {Array.isArray(draftData.vendor_categories) && draftData.vendor_categories.length > 0 && (
+                <div className="bg-white rounded-2xl p-4 border border-gray-200 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold text-[#17252B] uppercase tracking-wider">
+                      Suggested Vendor Categories ({draftData.vendor_categories.length})
+                    </span>
+                    <span className="text-[10px] font-semibold text-amber-700 bg-amber-50 px-2 py-0.5 rounded-full">
+                      Unconfirmed Estimates
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    {draftData.vendor_categories.map((v: any, idx: number) => (
+                      <div key={idx} className="rounded-xl bg-gray-50 border border-gray-100 p-2.5 text-xs">
+                        <div className="font-bold text-[#164B3D]">{v.category}</div>
+                        {v.notes && <div className="text-[11px] text-gray-500 mt-0.5">{v.notes}</div>}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
           )}
         </div>
@@ -733,7 +798,7 @@ export default function CreateEventModal({ isOpen, onClose, onCreated }: Props) 
                 {loading ? (
                   <>
                     <div className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                    <span>Synthesizing Draft...</span>
+                    <span>Running 3 Agents...</span>
                   </>
                 ) : (
                   <>

@@ -40,6 +40,7 @@ class EventCreate(BaseModel):
     initial_categories: Optional[List[dict]] = None
     initial_tasks: Optional[List[dict]] = None
     initial_vendors: Optional[List[dict]] = None
+    plan_metadata: Optional[Dict[str, Any]] = None
 
     @field_validator("name")
     @classmethod
@@ -136,3 +137,10 @@ class AIDraftResponse(BaseModel):
     planning_notes: str
     is_ai_generated: bool
     validation: Dict[str, Any]
+    agent_workflow: Optional[Dict[str, Any]] = None
+    risks: List[Dict[str, Any]] = []
+    recommendations: List[str] = []
+    estimated_notice: str = (
+        "Budget allocations and vendor suggestions are illustrative estimates; "
+        "vendor availability and confirmed prices are not verified."
+    )

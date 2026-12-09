@@ -1,4 +1,5 @@
-"""Aventra backend configuration."""
+"""Orchestrix AI backend configuration."""
+import os
 from typing import List
 from pydantic_settings import BaseSettings
 
@@ -11,7 +12,7 @@ class Settings(BaseSettings):
     groq_api_key: str = ""
     groq_model: str = "llama-3.3-70b-versatile"
 
-    database_url: str = "sqlite:///./aventra.db"
+    database_url: str = "sqlite:///./orchestrix.db"
     cors_origins: str = "http://localhost:5173,http://localhost:3000"
 
     # JWT & Authentication
@@ -24,12 +25,30 @@ class Settings(BaseSettings):
     cookie_samesite: str = "lax"  # "lax" for same-site / local, "none" for cross-site
 
     @property
+    def is_vercel(self) -> bool:
+        return bool(os.environ.get("VERCEL"))
+
+    @property
+    def effective_cookie_secure(self) -> bool:
+        if "COOKIE_SECURE" in os.environ:
+            return self.cookie_secure
+        return self.cookie_secure or self.is_vercel
+
+    @property
     def allowed_cors_origins(self) -> List[str]:
-        return [
+        origins = [
             origin.strip().rstrip("/")
             for origin in self.cors_origins.split(",")
             if origin.strip()
         ]
+        for env_key in ("VERCEL_URL", "VERCEL_BRANCH_URL", "VERCEL_PROJECT_PRODUCTION_URL"):
+            host = os.environ.get(env_key, "").strip()
+            if host:
+                origin = host if host.startswith("http") else f"https://{host}"
+                origin = origin.rstrip("/")
+                if origin not in origins:
+                    origins.append(origin)
+        return origins
 
     class Config:
         env_file = ".env"

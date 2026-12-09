@@ -93,6 +93,8 @@ export default function Timeline() {
 
   const conflicts = validation?.scheduling?.conflicts || [];
   const impossibleDeadlines = validation?.scheduling?.impossible_deadlines || [];
+  const computedSchedule = validation?.scheduling?.schedule || {};
+  const taskNameById = new Map(tasks.map((t) => [t.id, t.name]));
 
   return (
     <div className="p-8 max-w-7xl mx-auto space-y-6">
@@ -156,6 +158,10 @@ export default function Timeline() {
             {tasks.map((task, idx) => {
               const isImpossible = impossibleDeadlines.some((d: any) => d.task_id === task.id);
               const isCompleted = task.status === 'completed';
+              const scheduledDates = computedSchedule[task.id];
+              const depNames = (task.dependency_ids || [])
+                .map((id: string) => taskNameById.get(id))
+                .filter(Boolean);
 
               return (
                 <div key={task.id} className="relative flex items-start gap-4 group">
@@ -191,10 +197,18 @@ export default function Timeline() {
                         </span>
                       </div>
 
-                      <div className="flex items-center gap-3 text-xs font-semibold">
+                      <div className="flex flex-wrap items-center gap-3 text-xs font-semibold">
+                        {scheduledDates?.start_date && scheduledDates?.end_date && (
+                          <span className="text-[#164B3D] bg-[#E5EFE8] px-2.5 py-0.5 rounded-full text-[11px]">
+                            {formatDate(scheduledDates.start_date)} → {formatDate(scheduledDates.end_date)}
+                          </span>
+                        )}
+                        {task.due_date && (
+                          <span className="text-gray-500">Due: {formatDate(task.due_date)}</span>
+                        )}
                         <span className="text-gray-500 flex items-center gap-1">
                           <Clock size={13} className="text-gray-400" />
-                          {task.duration_days} day(s) duration
+                          {task.duration_days} day(s)
                         </span>
                         <span className={`px-2.5 py-0.5 rounded-full uppercase text-[10px] font-bold ${
                           isCompleted
@@ -216,10 +230,14 @@ export default function Timeline() {
 
                     {/* Dependencies indicator */}
                     {task.dependency_ids && task.dependency_ids.length > 0 && (
-                      <div className="mt-3 pt-2.5 border-t border-gray-100 text-[11px] text-gray-500 flex items-center gap-1.5">
+                      <div className="mt-3 pt-2.5 border-t border-gray-100 text-[11px] text-gray-500 flex flex-wrap items-center gap-1.5">
                         <ChevronRight size={12} className="text-[#52B9A3]" />
                         <span className="font-semibold text-gray-700">Depends on:</span>
-                        <span>{task.dependency_ids.length} prerequisite task(s)</span>
+                        <span>
+                          {depNames.length > 0
+                            ? depNames.join(', ')
+                            : `${task.dependency_ids.length} prerequisite task(s)`}
+                        </span>
                       </div>
                     )}
                   </div>

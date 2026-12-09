@@ -1,29 +1,45 @@
 import { useState, useEffect } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   Sparkles, CheckCircle2, AlertTriangle, XCircle, ArrowRight,
-  History, Check, X, Send
+  History, Check, X, Send, Layers
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import api from '../api/client';
+import type { EventPlanDetails, TaskItem } from '../api/types';
+import AgentWorkflowPanel from '../components/AgentWorkflowPanel';
 import { formatINR, formatDate } from '../utils/format';
 
 export default function AIWorkspace() {
   const { activeEvent, activeEventId, refreshActiveEvent, refreshEvents } = useApp();
+  const [searchParams] = useSearchParams();
 
   const [prompt, setPrompt] = useState('');
   const [loading, setLoading] = useState(false);
   const [preview, setPreview] = useState<any | null>(null);
   const [history, setHistory] = useState<any[]>([]);
-  const [activeTab, setActiveTab] = useState<'replan' | 'history'>('replan');
+  const [planDetails, setPlanDetails] = useState<EventPlanDetails | null>(null);
+  const [budgetSummary, setBudgetSummary] = useState<any>(null);
+  const [tasks, setTasks] = useState<TaskItem[]>([]);
+  const initialTab = searchParams.get('tab') === 'agents' ? 'agents' : 'replan';
+  const [activeTab, setActiveTab] = useState<'replan' | 'agents' | 'history'>(initialTab);
   const [actionSuccess, setActionSuccess] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
 
-  // Load history
+  // Load history + plan details
   const loadHistory = async () => {
     if (!activeEventId) return;
     try {
-      const hist = await api.getPlanHistory(activeEventId);
+      const [hist, details, budget, taskList] = await Promise.all([
+        api.getPlanHistory(activeEventId).catch(() => []),
+        api.getPlanDetails(activeEventId).catch(() => null),
+        api.getBudget(activeEventId).catch(() => null),
+        api.listTasks(activeEventId).catch(() => []),
+      ]);
       setHistory(hist);
+      setPlanDetails(details);
+      setBudgetSummary(budget);
+      setTasks(taskList);
     } catch (e) {
       console.error(e);
     }
@@ -121,7 +137,7 @@ export default function AIWorkspace() {
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={() => setActiveTab('replan')}
@@ -132,6 +148,18 @@ export default function AIWorkspace() {
             }`}
           >
             Replanning Studio
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('agents')}
+            className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer flex items-center gap-1.5 ${
+              activeTab === 'agents'
+                ? 'bg-[#164B3D] text-white shadow-xs'
+                : 'bg-white border border-gray-200 text-gray-600 hover:bg-gray-50'
+            }`}
+          >
+            <Layers size={13} />
+            <span>Agent Review &amp; Plan</span>
           </button>
           <button
             type="button"
@@ -399,6 +427,12 @@ export default function AIWorkspace() {
                 </div>
               </div>
 
+              {preview.agent_workflow && (
+                <div className="pt-2">
+                  <AgentWorkflowPanel workflow={preview.agent_workflow} />
+                </div>
+              )}
+
               {/* Bottom Action Footer */}
               <div className="flex items-center justify-between pt-4 border-t border-gray-100 text-xs">
                 <span className="text-gray-400 font-medium">
@@ -431,7 +465,145 @@ export default function AIWorkspace() {
         </div>
       )}
 
-      {/* TAB 2: Plan Version History */}
+      {/* TAB 2: Three-Agent Review & Final Plan Overview */}
+      {activeTab === 'agents' && (
+        <div className="space-y-6">
+          {/* Event Overview Summary */}
+          <div className="bg-white rounded-3xl border border-[#E2E6DC] p-6 shadow-xs space-y-4">
+            <div className="flex flex-wrap items-start justify-between gap-4 pb-4 border-b border-[#E2E6DC]">
+              <div>
+                <span className="text-[10px] font-bold uppercase tracking-wider text-[#164B3D] bg-[#E5EFE8] px-2.5 py-0.5 rounded-full">
+                  {activeEvent.event_type.replace('_', ' ')} · {activeEvent.planning_mode === 'manual' ? 'Manual Plan' : 'Three-Agent Plan'}
+                </span>
+                <h2 className="text-xl font-black text-[#17252B] mt-2">
+                  {planDetails?.theme || activeEvent.name}
+                </h2>
+                {(planDetails?.description || activeEvent.description) && (
+                  <p className="text-xs text-[#66717A] mt-1 max-w-3xl leading-relaxed">
+                    {planDetails?.description || activeEvent.description}
+                  </p>
+                )}
+              </div>
+
+              <span
+                className={`text-xs font-bold uppercase px-3 py-1 rounded-full ${
+                  (planDetails?.feasibility_status || activeEvent.feasibility_status) === 'feasible'
+                    ? 'bg-emerald-50 text-emerald-700'
+                    : 'bg-rose-50 text-rose-700'
+                }`}
+              >
+                Validation: {planDetails?.feasibility_status || activeEvent.feasibility_status}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+              <div className="rounded-xl bg-[#FAF9F5] border border-[#E2E6DC] p-3">
+                <span className="text-[10px] font-bold uppercase text-[#66717A] block">Event Date</span>
+                <span className="font-bold text-[#17252B] mt-0.5 block">{formatDate(activeEvent.event_date)}</span>
+              </div>
+              <div className="rounded-xl bg-[#FAF9F5] border border-[#E2E6DC] p-3">
+                <span className="text-[10px] font-bold uppercase text-[#66717A] block">Location</span>
+                <span className="font-bold text-[#17252B] mt-0.5 block truncate">{activeEvent.location}</span>
+              </div>
+              <div className="rounded-xl bg-[#FAF9F5] border border-[#E2E6DC] p-3">
+                <span className="text-[10px] font-bold uppercase text-[#66717A] block">Guests</span>
+                <span className="font-bold text-[#17252B] mt-0.5 block">{activeEvent.guest_count} expected</span>
+              </div>
+              <div className="rounded-xl bg-[#FAF9F5] border border-[#E2E6DC] p-3">
+                <span className="text-[10px] font-bold uppercase text-[#66717A] block">Budget (Est. / Spent)</span>
+                <span className="font-bold text-[#17252B] mt-0.5 block">
+                  {formatINR(budgetSummary?.allocated_budget ?? activeEvent.allocated_budget)} / {formatINR(budgetSummary?.actual_expenses ?? activeEvent.actual_expenses)}
+                </span>
+              </div>
+            </div>
+          </div>
+
+          {/* Agent Workflow Panel */}
+          {planDetails?.agent_workflow ? (
+            <AgentWorkflowPanel
+              workflow={planDetails.agent_workflow}
+              validation={planDetails.validation}
+              isAiGenerated={planDetails.is_ai_generated}
+              estimatedNotice={planDetails.estimated_notice}
+            />
+          ) : (
+            <div className="bg-white rounded-3xl border border-[#E2E6DC] p-6 text-xs text-[#66717A]">
+              This event was created in Manual mode without multi-agent synthesis. All deterministic budget and scheduling checks remain active.
+            </div>
+          )}
+
+          {/* Budget Breakdown & Task Checklist Summary */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <div className="bg-white rounded-3xl border border-[#E2E6DC] p-5 space-y-3">
+              <div className="flex items-center justify-between pb-2 border-b border-[#E2E6DC]">
+                <h3 className="text-sm font-bold text-[#17252B]">Budget Breakdown (Estimated vs Paid)</h3>
+                <span className="text-xs font-semibold text-[#66717A]">
+                  Ceiling: {formatINR(activeEvent.total_budget)}
+                </span>
+              </div>
+              {(budgetSummary?.categories || []).length === 0 ? (
+                <p className="text-xs text-[#66717A] py-4 text-center">No budget categories configured yet.</p>
+              ) : (
+                <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
+                  {(budgetSummary?.categories || []).map((cat: any) => (
+                    <div key={cat.id} className="flex items-center justify-between text-xs rounded-xl bg-[#FAF9F5] border border-[#E2E6DC] px-3 py-2">
+                      <div className="min-w-0">
+                        <span className="font-bold text-[#17252B] truncate block">{cat.name}</span>
+                        <span className="text-[10px] text-[#66717A]">
+                          {cat.is_mandatory ? 'Mandatory' : 'Variable'} · Paid: {formatINR(cat.actual_spent)}
+                        </span>
+                      </div>
+                      <span className="font-bold text-[#164B3D] shrink-0">{formatINR(cat.allocated_amount)}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="bg-white rounded-3xl border border-[#E2E6DC] p-5 space-y-3">
+              <div className="flex items-center justify-between pb-2 border-b border-[#E2E6DC]">
+                <h3 className="text-sm font-bold text-[#17252B]">Task Checklist &amp; Dependencies</h3>
+                <span className="text-xs font-semibold text-[#66717A]">{tasks.length} Tasks</span>
+              </div>
+              {tasks.length === 0 ? (
+                <p className="text-xs text-[#66717A] py-4 text-center">No tasks created yet.</p>
+              ) : (
+                <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
+                  {tasks.map((t) => {
+                    const scheduled = planDetails?.validation?.scheduling?.schedule?.[t.id];
+                    const depNames = (t.dependency_ids || [])
+                      .map((id) => tasks.find((other) => other.id === id)?.name)
+                      .filter(Boolean);
+                    return (
+                      <div key={t.id} className="rounded-xl bg-[#FAF9F5] border border-[#E2E6DC] px-3 py-2 text-xs space-y-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-bold text-[#17252B] truncate">{t.name}</span>
+                          <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-[#E5EFE8] text-[#164B3D] shrink-0">
+                            {t.status}
+                          </span>
+                        </div>
+                        <div className="text-[11px] text-[#66717A] flex flex-wrap gap-x-3">
+                          {scheduled?.start_date && scheduled?.end_date && (
+                            <span>Window: {scheduled.start_date} → {scheduled.end_date}</span>
+                          )}
+                          {t.due_date && <span>Due: {formatDate(t.due_date)}</span>}
+                        </div>
+                        {depNames.length > 0 && (
+                          <div className="text-[10px] text-[#164B3D] font-medium">
+                            Depends on: {depNames.join(', ')}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 3: Plan Version History */}
       {activeTab === 'history' && (
         <div className="bg-white rounded-3xl border border-gray-100 p-6 shadow-xs space-y-4">
           <div className="flex items-center justify-between pb-3 border-b border-gray-100">

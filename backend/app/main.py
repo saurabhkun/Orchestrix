@@ -2,12 +2,12 @@
 Orchestrix AI FastAPI application entry point.
 """
 import logging
-from fastapi import FastAPI
+import os
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
 
 from app.config import settings
-from app.database import init_db
+from app.database import DATABASE_URL, ensure_db_initialized, init_db
 from app.api import auth, events, budget, tasks, vendors, replan
 
 logging.basicConfig(
@@ -32,6 +32,13 @@ app.add_middleware(
     allow_methods=["GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"],
     allow_headers=["*"],
 )
+
+
+@app.middleware("http")
+async def _ensure_database_ready(request: Request, call_next):
+    ensure_db_initialized()
+    return await call_next(request)
+
 
 # Include API routers
 app.include_router(auth.router, prefix="/api/v1")
@@ -69,6 +76,8 @@ def health_check():
         "ai_available": groq_service.is_available,
         "gemini_available": groq_service.is_available,
         "planforge": "active",
+        "database": "postgresql" if DATABASE_URL.startswith("postgresql") else "sqlite",
+        "deployment": "vercel" if os.environ.get("VERCEL") else "standard",
     }
 
 

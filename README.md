@@ -170,7 +170,7 @@ The frontend interacts with the `/api/v1` API using session cookies and in-memor
 | Planning | Internal `planforge` deterministic validators (proportional budget allocation & dependency/deadline analysis; `ortools` listed in dependencies) |
 | Database & Migrations | Neon PostgreSQL (production) through psycopg, SQLite (local development), Alembic schema migrations |
 | AI | Groq API using the official Python SDK; deterministic template fallback |
-| Testing | Pytest, FastAPI TestClient (88 backend tests) |
+| Testing | Pytest, FastAPI TestClient (93 backend tests) |
 | Deployment configuration | Vercel frontend, Render web service, Neon PostgreSQL — configured, requires provider secrets |
 
 ## Getting started
@@ -216,7 +216,7 @@ Edit `backend/.env` to configure your environment variables:
 
 ```dotenv
 GROQ_API_KEY=your_groq_api_key_here
-DATABASE_URL=sqlite:///./aventra.db
+DATABASE_URL=sqlite:///./orchestrix.db
 CORS_ORIGINS=http://localhost:5173,http://localhost:3000
 
 # Authentication and security configuration
@@ -235,7 +235,7 @@ Apply database migrations:
 alembic upgrade head
 ```
 
-This applies the Alembic migrations (`000_initial_schema` and `001_users_and_ownership`) to initialize all tables, including `users` and the `events.user_id` foreign key. The backend defaults to SQLite (`backend/aventra.db`) when run locally. If `GROQ_API_KEY` is not configured, planning uses the deterministic fallback templates. Never commit `.env` or real credentials.
+This applies the Alembic migrations (`000_initial_schema` and `001_users_and_ownership`) to initialize all tables, including `users` and the `events.user_id` foreign key. The backend defaults to SQLite (`backend/orchestrix.db`) when run locally. If `GROQ_API_KEY` is not configured, planning uses the deterministic fallback templates. Never commit `.env` or real credentials.
 
 Start the API from `backend/`:
 
@@ -282,7 +282,26 @@ Event and task API methods use TypeScript request and response types to catch da
 
 ## Deployment configuration
 
-Deployment configuration is provided for **Vercel** (frontend), **Render Free Web Service** (FastAPI), and **Neon PostgreSQL**.
+### Option A: Single-click Full-Stack Vercel Deployment (Recommended)
+
+The repository root is pre-configured for full-stack deployment on **Vercel** (React SPA + FastAPI serverless API under `/api/*`):
+
+- [vercel.json](./vercel.json) builds `frontend/dist` and rewrites `/api/:path*` to [api/index.py](./api/index.py) and client-side routes to `/index.html`.
+- [requirements.txt](./requirements.txt) provides the serverless Python runtime dependencies at the repository root.
+- Pending replan preview tokens are persisted in the database (`replan_previews`) so previews survive serverless cold starts across instances.
+
+Import the repository root in Vercel and configure these environment variables:
+
+- `DATABASE_URL`: PostgreSQL connection string (e.g. Neon or Supabase). PostgreSQL URLs are normalized to use `psycopg` with `pool_pre_ping=True`. *(If omitted on Vercel, SQLite falls back to ephemeral `/tmp/orchestrix.db` storage.)*
+- `GROQ_API_KEY`: Your Groq API key (optional; deterministic fallback runs cleanly when unset).
+- `JWT_SECRET_KEY`: Strong random signing secret for JWT tokens.
+- `VITE_API_URL`: Leave unset (blank) so the frontend talks same-origin to `/api/...`.
+
+Vercel preview and production URLs (`VERCEL_URL`, `VERCEL_BRANCH_URL`, `VERCEL_PROJECT_PRODUCTION_URL`) and `COOKIE_SECURE=true` are applied automatically when running on Vercel.
+
+### Option B: Split Deployment (Vercel Frontend + Render Backend)
+
+Deployment configuration is also provided for splitting the frontend onto Vercel and the FastAPI backend onto a **Render Free Web Service** with **Neon PostgreSQL**:
 
 - `frontend/vercel.json` provides single-page-app route fallback. Configure Vercel with `frontend` as the project root and set `VITE_API_URL` to the Render service origin.
 - `render.yaml` defines the backend root, build/start commands (`alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port $PORT`), free plan, health check (`/api/health`), and environment variables:
@@ -292,17 +311,18 @@ Deployment configuration is provided for **Vercel** (frontend), **Render Free We
   - `COOKIE_SECURE`: Configured to `"true"` for production HTTPS.
   - `COOKIE_SAMESITE`: Configured to `"none"` to support cross-site session cookies between Vercel and Render.
   - `CORS_ORIGINS`: Allowed frontend origins with credential support.
-- PostgreSQL URLs are normalized to use psycopg.
 
-Deployment still requires creating/configuring the provider services and entering your own secret values. See [Render configuration](./render.yaml), [Vercel configuration](./frontend/vercel.json), and the environment templates [`.env.example`](./.env.example) and [`frontend/.env.example`](./frontend/.env.example).
+See [Vercel root configuration](./vercel.json), [Vercel frontend configuration](./frontend/vercel.json), [Render configuration](./render.yaml), and the environment templates [`.env.example`](./.env.example) and [`frontend/.env.example`](./frontend/.env.example).
 
 ## Project structure
 
 ```text
 Orchestrix/
+├── api/
+│   └── index.py                 # Vercel FastAPI serverless entrypoint
 ├── backend/
 │   ├── alembic/                 # Database migration scripts
-│   │   └── versions/            # 000_initial_schema.py, 001_add_users_and_event_user_id.py
+│   │   └── versions/            # 000_initial_schema, 001_add_users_and_event_user_id, 002_add_replan_previews
 │   ├── app/
 │   │   ├── api/                 # Auth, events, budget, tasks, vendors, replanning
 │   │   ├── core/                # JWT utilities, bcrypt security, auth dependencies
@@ -313,7 +333,7 @@ Orchestrix/
 │   │   ├── config.py
 │   │   ├── database.py
 │   │   └── main.py
-│   ├── tests/                   # 88 tests (test_auth, test_api, test_planforge, etc.)
+│   ├── tests/                   # 96 tests (test_agents, test_auth, test_api, test_planforge, etc.)
 │   ├── alembic.ini
 │   └── requirements.txt
 ├── docs/
@@ -336,10 +356,11 @@ Orchestrix/
 
 - Guest-count revisions are supported, but guest counts are not checked against venue capacity or catering constraints.
 - Vendor management is a manual checklist; discovery, ranking, booking, and vendor recommendations are not implemented.
-- Pending replan previews are stored in process memory, so a backend restart invalidates outstanding preview tokens.
-- Multi-agent orchestration across three specialized AI agents is the target brand/product architecture; the current backend implements single-service Groq generation/replanning paired with deterministic validation.
+- When deployed on Vercel without an external `DATABASE_URL`, SQLite falls back to `/tmp/orchestrix.db` (ephemeral across cold starts); configure Neon or Supabase PostgreSQL for persistent storage.
+- Event creation and natural-language replanning both run the three-agent pipeline (`Mastermind` → `Workhorse` → `Devil's Advocate`, max 2 revisions) via Groq with deterministic 3-stage fallback and authoritative PlanForge validation.
 - Vercel/Render/Neon deployment is configured but still needs provider setup and credentials.
 
 ## Acknowledgements
 
+- Built upon the open-source [Aventra](https://github.com/sruthi-r-22/aventra) event-planning codebase (including its `app/planforge` deterministic constraint-validation module), extended with Orchestrix AI branding, three-agent orchestration, workflow visibility, and validation/migration updates.
 - Built with the open-source communities behind React, FastAPI, SQLAlchemy, Alembic, Google OR-Tools, and Groq.

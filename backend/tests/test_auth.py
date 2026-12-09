@@ -10,7 +10,7 @@ from app.database import Base, get_db
 from app.models.event import Event, EventType, EventStatus
 
 # In-memory test db
-TEST_DATABASE_URL = "sqlite:///./test_aventra.db"
+TEST_DATABASE_URL = "sqlite:///./test_orchestrix.db"
 engine = create_engine(TEST_DATABASE_URL, connect_args={"check_same_thread": False})
 TestingSessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
