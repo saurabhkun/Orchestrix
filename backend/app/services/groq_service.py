@@ -30,10 +30,10 @@ from app.services.gemini_service import (  # noqa: F401
 logger = logging.getLogger(__name__)
 
 # ─── Retry / timeout constants ────────────────────────────────────────────────
-_MAX_RETRIES = 3
-_RETRY_BASE_DELAY = 2.0   # seconds (doubles on each retry for 429)
-_REQUEST_TIMEOUT = 30.0   # seconds
-_FALLBACK_GROQ_MODELS = ("openai/gpt-oss-120b", "llama-3.1-8b-instant")
+_MAX_RETRIES = 2
+_RETRY_BASE_DELAY = 1.5   # seconds (doubles on retry for 429)
+_REQUEST_TIMEOUT = 25.0   # seconds
+_FALLBACK_GROQ_MODELS = ("llama-3.1-8b-instant", "openai/gpt-oss-120b")
 
 
 class GroqService:
@@ -131,13 +131,15 @@ class GroqService:
                     break
                 except groq_sdk.RateLimitError as exc:
                     logger.warning(
-                        "%s: Rate limit hit (attempt %d/%d). Retrying in %.1fs.",
-                        label, attempt, _MAX_RETRIES, delay,
+                        "%s: Rate limit hit on '%s' (attempt %d/%d).",
+                        label, model_name, attempt, _MAX_RETRIES,
                     )
                     last_exc = exc
                     if attempt < _MAX_RETRIES:
                         time.sleep(delay)
                         delay *= 2
+                    else:
+                        break  # try fallback model with separate rate-limit bucket
                 except groq_sdk.APITimeoutError as exc:
                     logger.warning(
                         "%s: Timeout (attempt %d/%d).", label, attempt, _MAX_RETRIES,

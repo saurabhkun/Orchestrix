@@ -10,7 +10,7 @@ class Settings(BaseSettings):
 
     # Groq
     groq_api_key: str = ""
-    groq_model: str = "openai/gpt-oss-120b"
+    groq_model: str = "llama-3.1-8b-instant"
 
     database_url: str = "sqlite:///./orchestrix.db"
     cors_origins: str = "http://localhost:5173,http://localhost:3000"
