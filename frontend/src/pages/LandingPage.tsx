@@ -268,7 +268,7 @@ export default function LandingPage() {
               {/* ── Photo 1: Birthday Celebration (Top Center-Right) ── */}
               <div className="absolute top-2 right-12 sm:right-24 lg:right-20 z-10 w-48 sm:w-56 lg:w-64 aspect-4/3 rounded-3xl border-4 border-white shadow-xl overflow-hidden group hover:scale-[1.02] transition-transform duration-300">
                 <img
-                  src="https://static.vecteezy.com/system/resources/previews/029/317/657/large_2x/celebration-setting-lively-decorations-make-for-a-spirited-birthday-party-background-ai-generated-photo.jpg"
+                  src="/landing/birthday.jpg"
                   alt="Birthday celebration with glowing candles"
                   className="w-full h-full object-cover"
                   loading="eager"
@@ -293,7 +293,7 @@ export default function LandingPage() {
               {/* ── Photo 2: Romantic Outdoor Wedding (Large Center Piece) ── */}
               <div className="relative z-20 w-[300px] sm:w-[400px] lg:w-[450px] aspect-4/3 rounded-3xl border-4 border-white shadow-2xl overflow-hidden group hover:scale-[1.01] transition-transform duration-300">
                 <img
-                  src="https://media-api.xogrp.com/images/72241d24-e14d-4cca-98a6-9af1d06b95cf~sc_768.576"
+                  src="/landing/wedding.jpg"
                   alt="Romantic outdoor wedding ceremony with floral arrangements"
                   className="w-full h-full object-cover"
                   loading="eager"

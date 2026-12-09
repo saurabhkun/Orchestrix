@@ -33,6 +33,7 @@ logger = logging.getLogger(__name__)
 _MAX_RETRIES = 3
 _RETRY_BASE_DELAY = 2.0   # seconds (doubles on each retry for 429)
 _REQUEST_TIMEOUT = 30.0   # seconds
+_FALLBACK_GROQ_MODELS = ("openai/gpt-oss-120b", "llama-3.1-8b-instant")
 
 
 class GroqService:
@@ -88,6 +89,13 @@ class GroqService:
 
     # ─── Internal: raw Groq call with retries ─────────────────────────────────
 
+    def _model_candidates(self) -> List[str]:
+        candidates = [settings.groq_model]
+        for fallback_model in _FALLBACK_GROQ_MODELS:
+            if fallback_model not in candidates:
+                candidates.append(fallback_model)
+        return candidates
+
     def _call_groq(
         self,
         messages: List[Dict[str, str]],
@@ -95,55 +103,61 @@ class GroqService:
         label: str = "groq call",
     ) -> str:
         """
-        Make a Groq chat-completion call with bounded retries and 429 handling.
-
-        Returns the raw text content of the first choice.
-        Raises on non-recoverable failures.
+        Make a Groq chat-completion call with bounded retries, 429 handling,
+        and automatic fallback across active production models if a configured
+        model returns 404 NotFoundError.
         """
         import groq as groq_sdk
 
         last_exc: Optional[Exception] = None
-        delay = _RETRY_BASE_DELAY
-
-        for attempt in range(1, _MAX_RETRIES + 1):
-            try:
-                response = self._client.chat.completions.create(
-                    model=settings.groq_model,
-                    messages=messages,  # type: ignore[arg-type]
-                    response_format={"type": "json_object"},
-                    temperature=0.3,
-                    timeout=_REQUEST_TIMEOUT,
-                )
-                return response.choices[0].message.content or ""
-            except groq_sdk.RateLimitError as exc:
-                logger.warning(
-                    "%s: Rate limit hit (attempt %d/%d). Retrying in %.1fs.",
-                    label, attempt, _MAX_RETRIES, delay,
-                )
-                last_exc = exc
-                if attempt < _MAX_RETRIES:
-                    time.sleep(delay)
-                    delay *= 2
-            except groq_sdk.APITimeoutError as exc:
-                logger.warning(
-                    "%s: Timeout (attempt %d/%d).", label, attempt, _MAX_RETRIES,
-                )
-                last_exc = exc
-                if attempt < _MAX_RETRIES:
-                    time.sleep(delay)
-            except groq_sdk.APIStatusError as exc:
-                # 5xx → retry; 4xx (except 429) → fail immediately
-                if exc.status_code >= 500 and attempt < _MAX_RETRIES:
+        for model_name in self._model_candidates():
+            delay = _RETRY_BASE_DELAY
+            for attempt in range(1, _MAX_RETRIES + 1):
+                try:
+                    response = self._client.chat.completions.create(
+                        model=model_name,
+                        messages=messages,  # type: ignore[arg-type]
+                        response_format={"type": "json_object"},
+                        temperature=0.3,
+                        timeout=_REQUEST_TIMEOUT,
+                    )
+                    return response.choices[0].message.content or ""
+                except groq_sdk.NotFoundError as exc:
                     logger.warning(
-                        "%s: Server error %d (attempt %d/%d). Retrying.",
-                        label, exc.status_code, attempt, _MAX_RETRIES,
+                        "%s: Groq model '%s' returned 404 NotFoundError; trying next fallback model.",
+                        label, model_name,
                     )
                     last_exc = exc
-                    time.sleep(delay)
-                else:
-                    raise
-            except Exception as exc:
-                raise exc
+                    break
+                except groq_sdk.RateLimitError as exc:
+                    logger.warning(
+                        "%s: Rate limit hit (attempt %d/%d). Retrying in %.1fs.",
+                        label, attempt, _MAX_RETRIES, delay,
+                    )
+                    last_exc = exc
+                    if attempt < _MAX_RETRIES:
+                        time.sleep(delay)
+                        delay *= 2
+                except groq_sdk.APITimeoutError as exc:
+                    logger.warning(
+                        "%s: Timeout (attempt %d/%d).", label, attempt, _MAX_RETRIES,
+                    )
+                    last_exc = exc
+                    if attempt < _MAX_RETRIES:
+                        time.sleep(delay)
+                except groq_sdk.APIStatusError as exc:
+                    # 5xx → retry; 4xx (except 429/404) → fail immediately
+                    if exc.status_code >= 500 and attempt < _MAX_RETRIES:
+                        logger.warning(
+                            "%s: Server error %d (attempt %d/%d). Retrying.",
+                            label, exc.status_code, attempt, _MAX_RETRIES,
+                        )
+                        last_exc = exc
+                        time.sleep(delay)
+                    else:
+                        raise
+                except Exception as exc:
+                    raise exc
 
         raise last_exc  # type: ignore[misc]
 
@@ -375,14 +389,12 @@ Rules:
         new_guest_count = None
         warnings: List[str] = []
 
-        # Extract budget mentions
-        budget_patterns = [
-            r'₹\s*([\d,]+(?:\.\d+)?)\s*(?:lakh|lakhs|l\b)?',
-            r'rs\.?\s*([\d,]+(?:\.\d+)?)\s*(?:lakh|lakhs|l\b)?',
-            r'inr\s*([\d,]+(?:\.\d+)?)',
-            r'budget.*?(\d[\d,]+)',
+        # Check explicit currency / "budget to X" first, then percentage cut/increase, then bare budget number
+        explicit_budget_patterns = [
+            r'(?:₹|rs\.?|inr)\s*(\d[\d,]*(?:\.\d+)?)(?![\d.,%])\s*(?:lakh|lakhs|l\b)?',
+            r'budget[^\n]*?\b(?:to|at)\s+(?:₹|rs\.?|inr)?\s*(\d[\d,]*(?:\.\d+)?)(?![\d.,%])\s*(?:lakh|lakhs|l\b)?',
         ]
-        for pattern in budget_patterns:
+        for pattern in explicit_budget_patterns:
             match = re.search(pattern, desc_lower)
             if match:
                 amount_str = match.group(1).replace(',', '')
@@ -392,10 +404,38 @@ Rules:
                 new_budget = amount
                 break
 
-        # Extract guest count
-        guest_match = re.search(r'(\d+)\s*(?:guests?|people|persons?|attendees?)', desc_lower)
-        if guest_match:
-            new_guest_count = int(guest_match.group(1))
+        if new_budget is None and current_budget > 0:
+            pct_cut = re.search(r'(?:cut|reduce|decrease|lower|trim).*?budget.*?by\s*(\d+(?:\.\d+)?)\s*%', desc_lower)
+            pct_inc = re.search(r'(?:increase|raise|boost|expand).*?budget.*?by\s*(\d+(?:\.\d+)?)\s*%', desc_lower)
+            if pct_cut:
+                pct = float(pct_cut.group(1))
+                new_budget = round(max(0.0, current_budget * (1.0 - pct / 100.0)), 2)
+            elif pct_inc:
+                pct = float(pct_inc.group(1))
+                new_budget = round(current_budget * (1.0 + pct / 100.0), 2)
+
+        if new_budget is None:
+            match = re.search(r'budget[^\d\n%]*?\b(\d[\d,]*(?:\.\d+)?)(?![\d.,%])', desc_lower)
+            if match:
+                amount_str = match.group(1).replace(',', '')
+                amount = float(amount_str)
+                if 'lakh' in desc_lower or ' l ' in desc_lower:
+                    amount *= 100_000
+                new_budget = amount
+
+        # Extract guest count (handles "to 400", "double attendees", and "400 guests")
+        guest_to_match = re.search(
+            r'(?:guests?|attendees?|attendee\s+count|headcount|crowd|people|persons?).*?(?:\bto|\bas)\s*(\d+)',
+            desc_lower,
+        )
+        if guest_to_match:
+            new_guest_count = int(guest_to_match.group(1))
+        elif re.search(r'\bdouble\b.*?(?:guests?|attendees?|attendee\s+count|headcount|crowd)', desc_lower):
+            new_guest_count = current_guest_count * 2
+        else:
+            guest_match = re.search(r'(\d+)\s*(?:guests?|people|persons?|attendees?)', desc_lower)
+            if guest_match:
+                new_guest_count = int(guest_match.group(1))
 
         # Extract relative date shifts
         days_earlier = re.search(r'(\d+)\s*days?\s+earlier', desc_lower)
@@ -469,16 +509,21 @@ Be concise and helpful. No jargon. Do NOT wrap text in JSON — just plain text.
             # For plain-text explanations we cannot use json_object mode,
             # so we call the Groq client directly here without JSON mode.
             import groq as groq_sdk
-            response = self._client.chat.completions.create(
-                model=settings.groq_model,
-                messages=[
-                    {"role": "system", "content": system_msg},
-                    {"role": "user", "content": user_msg},
-                ],
-                temperature=0.4,
-                timeout=_REQUEST_TIMEOUT,
-            )
-            return (response.choices[0].message.content or "").strip()
+            for model_name in self._model_candidates():
+                try:
+                    response = self._client.chat.completions.create(
+                        model=model_name,
+                        messages=[
+                            {"role": "system", "content": system_msg},
+                            {"role": "user", "content": user_msg},
+                        ],
+                        temperature=0.4,
+                        timeout=_REQUEST_TIMEOUT,
+                    )
+                    return (response.choices[0].message.content or "").strip()
+                except groq_sdk.NotFoundError:
+                    continue
+            return self._fallback_explain_violation(violation_details)
         except Exception as exc:
             logger.warning("Groq explanation failed: %s", exc)
             return self._fallback_explain_violation(violation_details)

@@ -1137,3 +1137,17 @@ class TestManualAndAIDraftPlanner:
         assert data["feasibility"]["overall_status"] == "infeasible"
         assert data["feasibility"]["scheduling"]["is_feasible"] is False
         assert len(data["feasibility"]["scheduling"]["impossible_deadlines"]) >= 1
+
+    def test_ai_draft_rejects_invalid_boundary_inputs(self, client):
+        resp = client.post(
+            "/api/v1/events/ai-draft",
+            json={
+                "name": "Invalid Boundary Event",
+                "event_type": "other",
+                "event_date": "not-a-date",
+                "location": "Delhi",
+                "guest_count": 0,
+                "total_budget": -5000.0,
+            },
+        )
+        assert resp.status_code == 422

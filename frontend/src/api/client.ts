@@ -45,7 +45,12 @@ async function request<T>(
   });
 
   if (!response.ok) {
-    if (response.status === 401 && !path.includes('/auth/login') && !path.includes('/auth/register')) {
+    if (
+      response.status === 401 &&
+      !path.includes('/auth/login') &&
+      !path.includes('/auth/register') &&
+      !path.includes('/auth/me')
+    ) {
       window.dispatchEvent(new CustomEvent('auth:unauthorized'));
     }
     const err = await response.json().catch(() => ({ detail: 'Request failed' }));

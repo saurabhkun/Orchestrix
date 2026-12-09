@@ -127,6 +127,37 @@ class AIDraftRequest(BaseModel):
     preferences: Optional[str] = None
     mandatory_expenses: Optional[List[dict]] = None
 
+    @field_validator("name")
+    @classmethod
+    def draft_name_not_empty(cls, v: str) -> str:
+        if not v.strip():
+            raise ValueError("Event name cannot be empty")
+        return v.strip()
+
+    @field_validator("event_date")
+    @classmethod
+    def draft_date_valid_iso(cls, v: str) -> str:
+        from datetime import date
+        try:
+            date.fromisoformat(v)
+        except ValueError as exc:
+            raise ValueError("Event date must be a valid ISO date (YYYY-MM-DD)") from exc
+        return v
+
+    @field_validator("total_budget")
+    @classmethod
+    def draft_budget_positive(cls, v: float) -> float:
+        if v <= 0:
+            raise ValueError("Budget must be positive")
+        return v
+
+    @field_validator("guest_count")
+    @classmethod
+    def draft_guests_positive(cls, v: int) -> int:
+        if v <= 0:
+            raise ValueError("Guest count must be positive")
+        return v
+
 
 class AIDraftResponse(BaseModel):
     theme: str

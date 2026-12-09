@@ -186,6 +186,65 @@ def test_deterministic_three_agent_replan_flags_overrun_and_revises(monkeypatch)
     by_name = {c["name"]: c["revised_amount"] for c in res.revised_categories}
     assert by_name["Mandatory Venue"] == 120000.0
     assert by_name["Variable Decor"] == 30000.0
+
+
+def test_fallback_replan_parser_handles_percentages_and_guest_doubling():
+    parsed_cut = groq_service._fallback_parse_replan(
+        change_description="Cut total budget by 30% to 350000 while keeping Mandatory Venue untouched.",
+        current_budget=500000.0,
+        current_date="2027-06-01",
+        current_guest_count=200,
+    )
+    assert parsed_cut["new_budget"] == 350000.0
+
+    parsed_pct_only = groq_service._fallback_parse_replan(
+        change_description="Reduce budget by 30% due to sponsor pullout.",
+        current_budget=500000.0,
+        current_date="2027-06-01",
+        current_guest_count=200,
+    )
+    assert parsed_pct_only["new_budget"] == 350000.0
+
+    parsed_guests = groq_service._fallback_parse_replan(
+        change_description="Double expected attendee count from 200 to 400 without changing the total budget.",
+        current_budget=500000.0,
+        current_date="2027-06-01",
+        current_guest_count=200,
+    )
+    assert parsed_guests["new_guest_count"] == 400
+    assert parsed_guests["new_budget"] is None
+
+
+def test_groq_service_falls_back_across_models_on_not_found(monkeypatch):
+    import types
+    import httpx
+    import groq as groq_sdk
+
+    attempted = []
+
+    class DummyCompletions:
+        def create(self, *, model, **kwargs):
+            attempted.append(model)
+            if model == "retired-model-id":
+                req = httpx.Request("POST", "https://api.groq.com/openai/v1/chat/completions")
+                raise groq_sdk.NotFoundError(
+                    "Model not found",
+                    response=httpx.Response(404, request=req),
+                    body=None,
+                )
+            msg = types.SimpleNamespace(content='{"ok": true}')
+            return types.SimpleNamespace(choices=[types.SimpleNamespace(message=msg)])
+
+    fake_client = types.SimpleNamespace(chat=types.SimpleNamespace(completions=DummyCompletions()))
+    monkeypatch.setattr(groq_service, "_client", fake_client)
+    monkeypatch.setattr(groq_service, "_available", True)
+    from app.config import settings
+    monkeypatch.setattr(settings, "groq_model", "retired-model-id")
+
+    res = groq_service.chat_json([{"role": "user", "content": "hi"}], label="test_fallback")
+    assert res == {"ok": True}
+    assert attempted[0] == "retired-model-id"
+    assert len(attempted) == 2
     assert any(r.category == "guests" for r in res.unresolved_risks)
 
 
@@ -263,3 +322,62 @@ def test_llm_three_agent_replan_caps_revisions_and_preserves_mandatory(monkeypat
     by_name = {c["name"]: c["revised_amount"] for c in res.revised_categories}
     assert by_name["Mandatory Venue"] == 120000.0
     assert by_name["Variable Decor"] == 30000.0
+
+
+def test_fallback_replan_parser_handles_percentages_and_guest_doubling():
+    parsed_cut = groq_service._fallback_parse_replan(
+        change_description="Cut total budget by 30% to 350000 while keeping Mandatory Venue untouched.",
+        current_budget=500000.0,
+        current_date="2027-06-01",
+        current_guest_count=200,
+    )
+    assert parsed_cut["new_budget"] == 350000.0
+
+    parsed_pct_only = groq_service._fallback_parse_replan(
+        change_description="Reduce budget by 30% due to sponsor pullout.",
+        current_budget=500000.0,
+        current_date="2027-06-01",
+        current_guest_count=200,
+    )
+    assert parsed_pct_only["new_budget"] == 350000.0
+
+    parsed_guests = groq_service._fallback_parse_replan(
+        change_description="Double expected attendee count from 200 to 400 without changing the total budget.",
+        current_budget=500000.0,
+        current_date="2027-06-01",
+        current_guest_count=200,
+    )
+    assert parsed_guests["new_guest_count"] == 400
+    assert parsed_guests["new_budget"] is None
+
+
+def test_groq_service_falls_back_across_models_on_not_found(monkeypatch):
+    import types
+    import httpx
+    import groq as groq_sdk
+
+    attempted = []
+
+    class DummyCompletions:
+        def create(self, *, model, **kwargs):
+            attempted.append(model)
+            if model == "retired-model-id":
+                req = httpx.Request("POST", "https://api.groq.com/openai/v1/chat/completions")
+                raise groq_sdk.NotFoundError(
+                    "Model not found",
+                    response=httpx.Response(404, request=req),
+                    body=None,
+                )
+            msg = types.SimpleNamespace(content='{"ok": true}')
+            return types.SimpleNamespace(choices=[types.SimpleNamespace(message=msg)])
+
+    fake_client = types.SimpleNamespace(chat=types.SimpleNamespace(completions=DummyCompletions()))
+    monkeypatch.setattr(groq_service, "_client", fake_client)
+    monkeypatch.setattr(groq_service, "_available", True)
+    from app.config import settings
+    monkeypatch.setattr(settings, "groq_model", "retired-model-id")
+
+    res = groq_service.chat_json([{"role": "user", "content": "hi"}], label="test_fallback")
+    assert res == {"ok": True}
+    assert attempted[0] == "retired-model-id"
+    assert len(attempted) == 2
