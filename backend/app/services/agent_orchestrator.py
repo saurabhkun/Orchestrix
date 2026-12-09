@@ -1056,20 +1056,31 @@ def run_three_agent_planning(
                 today=ref_today,
             )
 
-            review = _llm_devils_advocate(
-                plan=plan,
-                strategy=strategy,
-                event_type=event_type,
-                event_name=event_name,
-                total_budget=total_budget,
-                guest_count=guest_count,
-                event_date=event_date,
-                location=location,
-                today=ref_today,
-                deterministic_issues=det_issues,
-                deterministic_risks=det_risks,
-                round_num=attempt,
-            )
+            try:
+                review = _llm_devils_advocate(
+                    plan=plan,
+                    strategy=strategy,
+                    event_type=event_type,
+                    event_name=event_name,
+                    total_budget=total_budget,
+                    guest_count=guest_count,
+                    event_date=event_date,
+                    location=location,
+                    today=ref_today,
+                    deterministic_issues=det_issues,
+                    deterministic_risks=det_risks,
+                    round_num=attempt,
+                )
+            except Exception as review_exc:
+                logger.warning("Devil's Advocate LLM round %d failed (%s); synthesizing deterministic audit.", attempt, review_exc)
+                review = DevilsAdvocateReview(
+                    verdict="approved" if validation_dict["is_feasible"] and not det_issues else ("critical_risks" if not validation_dict["is_feasible"] else "needs_revision"),
+                    overall_assessment="Deterministic audit completed after LLM reviewer fallback.",
+                    critical_issues=det_issues,
+                    risks=[],
+                    recommendations=[r.mitigation for r in det_risks[:4]] or ["Verify vendor availability and written quotes."],
+                    requires_revision=bool(det_issues),
+                )
 
             # Never let LLM approve a plan that fails deterministic PlanForge checks
             if det_issues and not review.requires_revision:
@@ -1100,24 +1111,34 @@ def run_three_agent_planning(
                 break
 
             # Workhorse revises using Devil's Advocate feedback
-            revised_plan = _llm_workhorse(
-                strategy=strategy,
-                event_type=event_type,
-                event_name=event_name,
-                total_budget=total_budget,
-                guest_count=guest_count,
-                event_date=event_date,
-                location=location,
-                today=ref_today,
-                preferences=preferences,
-                mandatory_expenses=mandatory_expenses,
-                revision_context={
-                    "previous_plan": plan.model_dump(),
-                    "critical_issues": review.critical_issues,
-                    "recommendations": review.recommendations,
-                    "deterministic_issues": det_issues,
-                },
-            )
+            try:
+                revised_plan = _llm_workhorse(
+                    strategy=strategy,
+                    event_type=event_type,
+                    event_name=event_name,
+                    total_budget=total_budget,
+                    guest_count=guest_count,
+                    event_date=event_date,
+                    location=location,
+                    today=ref_today,
+                    preferences=preferences,
+                    mandatory_expenses=mandatory_expenses,
+                    revision_context={
+                        "previous_plan": plan.model_dump(),
+                        "critical_issues": review.critical_issues,
+                        "recommendations": review.recommendations,
+                        "deterministic_issues": det_issues,
+                    },
+                )
+            except Exception as rev_exc:
+                logger.warning("Workhorse LLM revision round %d failed (%s); applying deterministic revision.", attempt, rev_exc)
+                revised_plan = _deterministic_revise_plan(
+                    plan=plan,
+                    total_budget=total_budget,
+                    mandatory_expenses=mandatory_expenses,
+                    event_date=event_date,
+                    today=ref_today,
+                )
             changes = _summarize_plan_diff(plan, revised_plan)
             plan = revised_plan
             revision_rounds += 1

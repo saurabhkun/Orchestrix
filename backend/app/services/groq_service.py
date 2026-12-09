@@ -33,7 +33,12 @@ logger = logging.getLogger(__name__)
 _MAX_RETRIES = 1
 _RETRY_BASE_DELAY = 1.0
 _REQUEST_TIMEOUT = 15.0
-_FALLBACK_GROQ_MODELS = ("llama-3.1-8b-instant", "openai/gpt-oss-120b")
+_FALLBACK_GROQ_MODELS = (
+    "meta-llama/llama-4-scout-17b-16e-instruct",
+    "openai/gpt-oss-20b",
+    "llama-3.1-8b-instant",
+    "openai/gpt-oss-120b",
+)
 
 
 class GroqService:

@@ -10,7 +10,7 @@ class Settings(BaseSettings):
 
     # Groq
     groq_api_key: str = ""
-    groq_model: str = "llama-3.1-8b-instant"
+    groq_model: str = "meta-llama/llama-4-scout-17b-16e-instruct"
 
     database_url: str = "sqlite:///./orchestrix.db"
     cors_origins: str = "http://localhost:5173,http://localhost:3000"
