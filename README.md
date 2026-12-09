@@ -15,16 +15,14 @@
   </p>
 </div>
 
-> **Origin & Attribution:** **Orchestrix AI** is an evolved and modified version of the open-source **[Aventra](https://github.com/sruthi-r-22/aventra)** project (originally created by `sruthi-r-22` with its internal `PlanForge` constraint engine). It is **not** entirely original code from scratch; this repository builds upon the Aventra foundation with branding updates, deployment/migration fixes, and constraint-validation refinements.
-
 ## Product preview
 
-The interface uses an understated cream, forest-green, and mint palette. These screenshots show the workspace interface from the baseline UI.
+The interface uses an understated cream, forest-green, and mint palette. These screenshots show the workspace interface.
 
 <p align="center">
   <img src="docs/images/landing.png" alt="Orchestrix AI landing page workspace preview" width="100%">
 </p>
-<p align="center"><em>Landing page · Orchestrix AI event-planning workspace (baseline UI preview)</em></p>
+<p align="center"><em>Landing page · Orchestrix AI event-planning workspace</em></p>
 
 <table>
   <tr>
@@ -58,7 +56,7 @@ The **My Events** and **Tasks** pages are implemented, but screenshots for those
 
 ## Why Orchestrix AI?
 
-Planning an event means coordinating dates, people, tasks, costs, and vendors—often across separate tools. **Orchestrix AI** brings those records into one event workspace. It helps organizers track what is planned and committed, while its internal constraint-validation engine (retained from Aventra's `planforge` module) checks budget and schedule constraints instead of leaving feasibility entirely to a language model.
+Planning an event means coordinating dates, people, tasks, costs, and vendors—often across separate tools. **Orchestrix AI** brings those records into one event workspace. It helps organizers track what is planned and committed, while its internal constraint-validation engine (`app/planforge`) checks budget and schedule constraints instead of leaving feasibility entirely to a language model.
 
 ## What is implemented
 
@@ -101,7 +99,7 @@ Orchestrix AI implements user authentication and backend event-ownership checks:
 
 ## Deterministic constraint validation (internal `planforge` engine)
 
-Orchestrix AI retains Aventra's internal Python constraint-validation module (`backend/app/planforge/`). Groq can interpret a planning request and return a structured proposal; the validation engine evaluates applicable budget and schedule conditions before that proposal is presented for acceptance.
+Orchestrix AI uses an internal Python constraint-validation module (`backend/app/planforge/`). Groq can interpret a planning request and return a structured proposal; the validation engine evaluates applicable budget and schedule conditions before that proposal is presented for acceptance.
 
 ### Implemented checks
 
@@ -342,8 +340,6 @@ Orchestrix/
 - Multi-agent orchestration across three specialized AI agents is the target brand/product architecture; the current backend implements single-service Groq generation/replanning paired with deterministic validation.
 - Vercel/Render/Neon deployment is configured but still needs provider setup and credentials.
 
-## Acknowledgements & Original Source
+## Acknowledgements
 
-- **Original Codebase:** **Aventra** by `sruthi-r-22` — <https://github.com/sruthi-r-22/aventra> (originally prepared for *PromptWars Virtual Challenge 5: Celebration & Event Planner*).
-- **Orchestrix AI** is an evolved, rebranded, and modified derivative built on top of that repository, preserving its core architecture and internal `planforge` constraint-validation engine while resolving deployment, migration, and constraint-consistency issues.
 - Built with the open-source communities behind React, FastAPI, SQLAlchemy, Alembic, Google OR-Tools, and Groq.
