@@ -481,7 +481,7 @@ def _llm_workhorse(
     if revision_context:
         revision_block = f"""
 REVISION MODE — Address ALL feedback from Devil's Advocate & deterministic checks:
-Previous Plan: {json.dumps(revision_context['previous_plan'])}
+Previous Plan: {json.dumps(revision_context['previous_plan'], separators=(',', ':'))}
 Critical Issues to Fix: {json.dumps(revision_context['critical_issues'])}
 Reviewer Recommendations: {json.dumps(revision_context['recommendations'])}
 Deterministic Violations: {json.dumps(revision_context['deterministic_issues'])}
@@ -506,7 +506,7 @@ Preferences: {preferences or 'None'}
 Mandatory Expenses (MUST be preserved as is_mandatory=true, is_fixed=true): {mandatory_str}
 
 Mastermind Strategy:
-{strategy.model_dump_json(indent=2)}
+{strategy.model_dump_json()}
 {revision_block}
 
 Return JSON with this exact schema:
@@ -591,7 +591,7 @@ Issues: {json.dumps(deterministic_issues)}
 Risks: {json.dumps([r.model_dump() for r in deterministic_risks])}
 
 Proposed Execution Plan:
-{plan.model_dump_json(indent=2)}
+{plan.model_dump_json()}
 
 Return JSON with this exact schema:
 {{

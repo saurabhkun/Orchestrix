@@ -30,9 +30,9 @@ from app.services.gemini_service import (  # noqa: F401
 logger = logging.getLogger(__name__)
 
 # ─── Retry / timeout constants ────────────────────────────────────────────────
-_MAX_RETRIES = 2
-_RETRY_BASE_DELAY = 1.5   # seconds (doubles on retry for 429)
-_REQUEST_TIMEOUT = 25.0   # seconds
+_MAX_RETRIES = 1
+_RETRY_BASE_DELAY = 1.0
+_REQUEST_TIMEOUT = 15.0
 _FALLBACK_GROQ_MODELS = ("llama-3.1-8b-instant", "openai/gpt-oss-120b")
 
 
@@ -64,7 +64,7 @@ class GroqService:
             return
         try:
             import groq
-            self._client = groq.Groq(api_key=settings.groq_api_key)
+            self._client = groq.Groq(api_key=settings.groq_api_key, max_retries=0)
             self._available = True
             logger.info(
                 "Groq client initialised successfully. Model: %s",
