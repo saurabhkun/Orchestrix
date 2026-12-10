@@ -19,38 +19,6 @@
 
 The interface uses an understated cream, forest-green, and mint palette. These screenshots show the workspace interface.
 
-<p align="center">
-  <img src="docs/images/landing.png" alt="Orchestrix AI landing page workspace preview" width="100%">
-</p>
-<p align="center"><em>Landing page · Orchestrix AI event-planning workspace</em></p>
-
-<table>
-  <tr>
-    <td width="50%" align="center">
-      <img src="docs/images/dashboard.png" alt="Orchestrix AI dashboard with event overview, calendar, budget and upcoming tasks" width="100%">
-      <br><strong>Dashboard</strong>
-    </td>
-    <td width="50%" align="center">
-      <img src="docs/images/timeline.png" alt="Orchestrix AI Timeline showing task execution sequence and milestone" width="100%">
-      <br><strong>Timeline &amp; milestones</strong>
-    </td>
-  </tr>
-  <tr>
-    <td width="50%" align="center">
-      <img src="docs/images/budget.png" alt="Orchestrix AI Budget page with allocations, expense tracker and budget distribution" width="100%">
-      <br><strong>Budget management</strong>
-    </td>
-    <td width="50%" align="center">
-      <img src="docs/images/vendors.png" alt="Orchestrix AI Vendor Checklist with booking statuses" width="100%">
-      <br><strong>Vendor checklist</strong>
-    </td>
-  </tr>
-</table>
-
-<p align="center">
-  <img src="docs/images/ai-workspace.png" alt="Orchestrix AI Workspace for entering a natural-language event replan request" width="100%">
-</p>
-<p align="center"><em>AI Workspace · preview a proposed revision before deciding whether to apply it</em></p>
 
 The **My Events** and **Tasks** pages are implemented, but screenshots for those pages were not supplied and are not represented here.
 
