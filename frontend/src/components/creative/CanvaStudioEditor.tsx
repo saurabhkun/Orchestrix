@@ -30,6 +30,7 @@ import { Card } from '@/components/ui/8bit/card';
 import { Input, Textarea } from '@/components/ui/8bit/input';
 import { Select } from '@/components/ui/8bit/select';
 import { ErrorState } from '@/components/app/StateNotice';
+import { Dialog } from '@/components/ui/8bit/dialog';
 import { useToast } from '@/components/app/ToastContext';
 import { downloadCanvasExport } from './canvasExporter';
 import {
@@ -211,6 +212,7 @@ export default function CanvaStudioEditor({
   const [aiError, setAiError] = useState<string | null>(null);
   const [aiGeneratedUrl, setAiGeneratedUrl] = useState<string | null>(null);
   const [exporting, setExporting] = useState<string | null>(null);
+  const [canvaExportOpen, setCanvaExportOpen] = useState(false);
 
   const stageViewportRef = useRef<HTMLDivElement | null>(null);
   const inlineEditSnapshotRef = useRef<{ id: string; doc: CanvasDocumentState } | null>(null);
@@ -639,11 +641,14 @@ export default function CanvaStudioEditor({
     }
   };
 
-  const handleExport = async (fmt: 'png' | 'jpg' | 'pdf') => {
-    setExporting(fmt);
+  const handleExport = async (fmt: 'png' | 'jpg' | 'pdf', forCanva = false) => {
+    const exportKey = forCanva ? `canva-${fmt}` : fmt;
+    setExporting(exportKey);
     try {
-      await downloadCanvasExport(doc, fmt, designTitle || 'orchestrix-design');
+      const filename = forCanva ? `${designTitle || 'orchestrix-design'}-canva` : designTitle || 'orchestrix-design';
+      await downloadCanvasExport(doc, fmt, filename);
       showToast(`Exported ${fmt.toUpperCase()} cleanly.`, 'success');
+      if (forCanva) setCanvaExportOpen(false);
     } catch (err: unknown) {
       showToast(err instanceof Error ? err.message : 'Export failed.', 'error');
     } finally {
@@ -821,8 +826,25 @@ export default function CanvaStudioEditor({
           >
             {exporting === 'pdf' ? '...' : 'PDF'}
           </Button>
+          <Button type="button" size="sm" variant="secondary" disabled={exporting !== null} onClick={() => setCanvaExportOpen(true)}>
+            Export for Canva
+          </Button>
         </div>
       </Card>
+
+      <Dialog open={canvaExportOpen} onClose={() => setCanvaExportOpen(false)} title="Export for Canva" description="Download your current design, then upload it to Canva from Projects → Uploads.">
+        <div className="space-y-4">
+          <p className="font-retro-body text-sm text-[#1F1A17]">Choose PNG for a crisp graphic or PDF for a print-oriented file. Orchestrix exports are flattened; Canva may offer conversion tools, but separate editable layers are not guaranteed after import.</p>
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button type="button" variant="outline" size="sm" disabled={exporting !== null} onClick={() => void handleExport('png', true)}>
+              {exporting === 'canva-png' ? 'Preparing…' : 'Download PNG'}
+            </Button>
+            <Button type="button" size="sm" disabled={exporting !== null} onClick={() => void handleExport('pdf', true)}>
+              {exporting === 'canva-pdf' ? 'Preparing…' : 'Download PDF'}
+            </Button>
+          </div>
+        </div>
+      </Dialog>
 
       {/* Main 3-Pane Studio Workspace */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">

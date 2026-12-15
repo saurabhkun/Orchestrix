@@ -4,6 +4,7 @@ from __future__ import annotations
 import base64
 import json
 import logging
+import re
 from typing import Any, Dict, List, Optional
 
 from app.config import settings
@@ -73,9 +74,38 @@ def _build_deterministic_concept(
     }
     colors = palettes.get(ev_type, palettes["corporate"])
 
-    theme_name = f"{ev_name} · Editorial Concept"
+    preferred_colors = {
+        "lavender": ("Lavender", "#B8A1FF"),
+        "lilac": ("Lilac", "#C8A2C8"),
+        "silver": ("Silver", "#C0C0C0"),
+        "gold": ("Gold", "#D4AF37"),
+        "navy": ("Navy", "#243B64"),
+        "emerald": ("Emerald", "#167D5A"),
+        "sage": ("Sage", "#A8D5A2"),
+        "blush": ("Blush", "#E8A6A1"),
+        "teal": ("Teal", "#258F91"),
+        "burgundy": ("Burgundy", "#722F37"),
+        "rose gold": ("Rose Gold", "#B76E79"),
+        "black": ("Black", "#1F1A17"),
+        "white": ("White", "#FFFFFF"),
+    }
+    preference_text = (req.preferences or "").lower()
+    requested_swatches = [
+        ColorSwatch(name=name, hex=hex_value, role="primary" if index == 0 else "secondary")
+        for index, (token, (name, hex_value)) in enumerate(preferred_colors.items())
+        if re.search(rf"\b{re.escape(token)}\b", preference_text)
+    ]
+    if requested_swatches:
+        colors = list(colors)
+        if len(colors) > 1:
+            colors[1] = requested_swatches[0]
+        if len(requested_swatches) > 1 and len(colors) > 2:
+            colors[2] = requested_swatches[1]
+
+    direction = (req.creative_direction or "Editorial Concept").strip()
+    theme_name = f"{ev_name} · {direction}"
     if req.design_type == DesignType.poster and sub in ("hackathon", "workshop", "college_fest"):
-        theme_name = f"{ev_name} · {sub.replace('_', ' ').title()} Visual System"
+        theme_name = f"{ev_name} · {sub.replace('_', ' ').title()} {direction}"
 
     tier_note = {
         BudgetTier.economy: "Prioritizes reusable modular frames, daylight scheduling, and local seasonal blooms.",
@@ -137,7 +167,12 @@ def _build_deterministic_concept(
         description=(
             f"A cohesive {req.budget_tier.value}-tier creative direction for {ev_name} in {location}. {tier_note}"
         ),
-        visual_direction=f"High-contrast editorial layout with {colors[1].name} focal highlights on warm {colors[0].name} surfaces.",
+        visual_direction=(
+            f"{direction} direction: high-contrast editorial layout with "
+            f"{colors[1].name} focal highlights on warm {colors[0].name} surfaces."
+            if req.creative_direction
+            else f"High-contrast editorial layout with {colors[1].name} focal highlights on warm {colors[0].name} surfaces."
+        ),
         typography={
             "heading": "Space Grotesk Bold / Editorial Sans",
             "body": "Space Grotesk Regular",
@@ -171,6 +206,7 @@ def generate_creative_concept(
     location = (req.location or (event.location if event else None) or "Venue TBD").strip()
     ev_date = (req.event_date or (event.event_date if event else None) or "Date TBD").strip()
     budget = req.target_budget if req.target_budget is not None else (float(event.total_budget) if event else None)
+    audience = req.audience or (f"{event.guest_count} guests" if event else "General guests")
 
     if not groq_service.is_available:
         payload = _build_deterministic_concept(req, event)
@@ -178,6 +214,7 @@ def generate_creative_concept(
             "design_type": req.design_type,
             "title": payload.theme_name,
             "event_type": ev_type,
+            "audience": audience,
             "budget_tier": req.budget_tier,
             "target_budget": budget,
             "content": payload,
@@ -201,6 +238,7 @@ Date: {ev_date}
 Target Budget INR: {budget if budget is not None else 'Not specified'}
 Budget Tier: {req.budget_tier.value}
 Preferences: {req.preferences or 'None specified'}
+Creative Direction: {req.creative_direction or 'Cohesive editorial'}
 
 Return JSON with this exact schema:
 {{
@@ -246,6 +284,7 @@ Return JSON with this exact schema:
             "design_type": req.design_type,
             "title": parsed.theme_name,
             "event_type": ev_type,
+            "audience": audience,
             "budget_tier": req.budget_tier,
             "target_budget": budget,
             "content": parsed,
@@ -259,6 +298,7 @@ Return JSON with this exact schema:
             "design_type": req.design_type,
             "title": payload.theme_name,
             "event_type": ev_type,
+            "audience": audience,
             "budget_tier": req.budget_tier,
             "target_budget": budget,
             "content": payload,

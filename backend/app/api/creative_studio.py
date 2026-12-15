@@ -61,6 +61,25 @@ def generate_concept(
     event = None
     if payload.event_id:
         event = get_user_event_or_404(db, payload.event_id, current_user.id)
+        # Event facts are canonical when the user selected an event. Keep the
+        # request's creative preferences and design type, but do not let stale
+        # or edited browser fields change the event's identity or logistics.
+        event_preferences = (event.preferences or "").strip()
+        creative_preferences = (payload.preferences or "").strip()
+        combined_preferences = "\n".join(
+            part for part in (event_preferences, creative_preferences) if part
+        )
+        payload = payload.model_copy(
+            update={
+                "event_name": event.name,
+                "event_type": event.event_type.value,
+                "location": event.location,
+                "event_date": event.event_date,
+                "target_budget": float(event.total_budget),
+                "audience": f"{event.guest_count} guests",
+                "preferences": combined_preferences or None,
+            }
+        )
     return generate_creative_concept(payload, event=event)
 
 

@@ -33,6 +33,7 @@ class CreativeGenerateRequest(BaseModel):
     target_budget: Optional[float] = Field(default=None, ge=0)
     budget_tier: BudgetTier = BudgetTier.balanced
     preferences: Optional[str] = Field(default=None, max_length=600)
+    creative_direction: Optional[str] = Field(default=None, max_length=120)
     sub_category: Optional[str] = Field(default=None, max_length=80)  # e.g., hackathon, workshop, college_fest, wedding
 
 
@@ -82,6 +83,7 @@ class CreativeGenerateResponse(BaseModel):
     design_type: DesignType
     title: str
     event_type: str
+    audience: Optional[str] = None
     budget_tier: BudgetTier
     target_budget: Optional[float] = None
     content: CreativeContentPayload
