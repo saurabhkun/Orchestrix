@@ -51,13 +51,13 @@ export default function AgentsSection() {
                       <PixelIcon />
                     </div>
                     <div className="min-w-0">
-                      <span className="font-retro-mono text-[10px] font-bold uppercase text-[#4D433C] block">
+                      <span className="font-retro-mono text-xs font-bold uppercase text-[#4D433C] block">
                         Stage {index + 1}
                       </span>
-                      <h3 className="font-pixel text-[22px] font-bold text-[#1F1A17] leading-tight">
+                      <h3 className="font-retro-body text-[22px] font-bold text-[#1F1A17] leading-tight">
                         {stage.name}
                       </h3>
-                      <p className="font-retro-mono text-[11px] font-bold text-[#4D433C]">
+                      <p className="font-retro-body text-[13px] font-medium text-[#4D433C]">
                         {stage.role}
                       </p>
                     </div>
@@ -65,7 +65,7 @@ export default function AgentsSection() {
 
                   {/* Receives Input */}
                   <div className="lg:col-span-4 border-2 border-[#1F1A17] bg-[#F3E9D7] p-3.5">
-                    <span className="font-retro-mono text-[10px] font-bold uppercase text-[#4D433C] block">
+                    <span className="font-retro-body text-xs font-bold uppercase text-[#4D433C] block">
                       Receives
                     </span>
                     <p className="font-retro-body text-[13px] sm:text-[14px] font-medium text-[#1F1A17] mt-1 leading-snug">
@@ -76,7 +76,7 @@ export default function AgentsSection() {
                   {/* Output Produced */}
                   <div className="lg:col-span-5 space-y-2">
                     <div className="border-2 border-[#1F1A17] bg-[#FBF5E9] p-3.5">
-                      <span className="font-retro-mono text-[10px] font-bold uppercase text-[#1F1A17] block">
+                      <span className="font-retro-body text-xs font-bold uppercase text-[#1F1A17] block">
                         Produces
                       </span>
                       <p className="font-retro-body text-[13px] sm:text-[14px] font-bold text-[#1F1A17] mt-1 leading-snug">
@@ -84,7 +84,7 @@ export default function AgentsSection() {
                       </p>
                     </div>
 
-                    <div className="flex items-center gap-2 font-retro-mono text-[11px] font-bold text-[#1F1A17]">
+                    <div className="flex items-center gap-2 font-retro-body text-[13px] font-bold text-[#1F1A17]">
                       {index < AGENT_HANDOFF_CHAIN.length - 1 ? (
                         <ArrowDown size={13} className="text-[#FF6B35] shrink-0" aria-hidden="true" />
                       ) : (

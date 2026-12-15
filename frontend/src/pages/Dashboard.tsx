@@ -335,13 +335,13 @@ export default function Dashboard() {
             {/* Deadlines */}
             <Card className="lg:col-span-6 p-5 space-y-4">
               <div className="flex items-center justify-between gap-3 pb-3 border-b-2 border-[#1F1A17]">
-                <h2 className="font-pixel text-[22px] font-bold text-[#1F1A17] leading-none">
+                <h2 className="font-retro-body text-xl font-bold text-[#1F1A17] leading-none">
                   Deadlines & urgent tasks
                 </h2>
                 <button
                   type="button"
                   onClick={() => navigate('/timeline')}
-                  className="font-retro-mono text-xs font-bold text-[#1F1A17] underline underline-offset-4 hover:text-[#D93A2B] cursor-pointer whitespace-nowrap shrink-0"
+                  className="font-retro-body text-xs font-bold uppercase text-[#1F1A17] underline underline-offset-4 hover:text-[#B42318] cursor-pointer whitespace-nowrap shrink-0"
                 >
                   Open timeline
                 </button>
@@ -362,7 +362,7 @@ export default function Dashboard() {
                         <p className="font-retro-body text-sm font-bold text-[#1F1A17] break-words">
                           {task.name}
                         </p>
-                        <p className="font-retro-mono text-xs text-[#4D433C]">
+                        <p className="font-retro-body text-[13px] font-medium text-[#4D433C] tabular-nums">
                           {task.due_date ? formatDate(task.due_date) : 'No due date'}
                         </p>
                       </div>
@@ -388,13 +388,13 @@ export default function Dashboard() {
             {/* Top Risks (deduplicated) */}
             <Card className="lg:col-span-6 p-5 space-y-4">
               <div className="flex items-center justify-between gap-3 pb-3 border-b-2 border-[#1F1A17]">
-                <h2 className="font-pixel text-[22px] font-bold text-[#1F1A17] leading-none">
+                <h2 className="font-retro-body text-xl font-bold text-[#1F1A17] leading-none">
                   Top risks
                 </h2>
                 <button
                   type="button"
                   onClick={() => navigate('/workspace?tab=agents')}
-                  className="font-retro-mono text-xs font-bold text-[#1F1A17] underline underline-offset-4 hover:text-[#D93A2B] cursor-pointer whitespace-nowrap shrink-0"
+                  className="font-retro-body text-xs font-bold uppercase text-[#1F1A17] underline underline-offset-4 hover:text-[#B42318] cursor-pointer whitespace-nowrap shrink-0"
                 >
                   Open workspace
                 </button>
@@ -440,10 +440,10 @@ export default function Dashboard() {
           <Card className="p-5 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b-2 border-[#1F1A17]">
               <div>
-                <h2 className="font-pixel text-[22px] font-bold text-[#1F1A17] leading-none">
+                <h2 className="font-retro-body text-xl font-bold text-[#1F1A17] leading-none">
                   Budget
                 </h2>
-                <p className="font-retro-mono text-xs text-[#4D433C] mt-1">
+                <p className="font-retro-body text-[13px] sm:text-sm font-medium text-[#4D433C] tabular-nums mt-1">
                   Ceiling {formatINR(totalBudget)} · Cash remaining {formatINR(cashRemaining)} · After commitments {formatINR(unspentBudget)}
                 </p>
               </div>
@@ -462,10 +462,10 @@ export default function Dashboard() {
                 return (
                   <div key={metric.name} className="space-y-2">
                     <div className="flex items-baseline justify-between gap-2">
-                      <span className="font-retro-body text-sm font-semibold text-[#4D433C]">
+                      <span className="font-retro-body text-sm font-medium text-[#4D433C]">
                         {metric.name}
                       </span>
-                      <span className="font-retro-mono text-sm font-bold text-[#1F1A17]">
+                      <span className="font-stat-value text-base font-bold text-[#1F1A17]">
                         {formatINR(metric.value)}
                       </span>
                     </div>
@@ -487,10 +487,10 @@ export default function Dashboard() {
             <Card className="lg:col-span-6 p-5 space-y-4">
               <div className="flex items-center justify-between gap-3 pb-3 border-b-2 border-[#1F1A17]">
                 <div>
-                  <h2 className="font-pixel text-[22px] font-bold text-[#1F1A17] leading-none">
+                  <h2 className="font-retro-body text-xl font-bold text-[#1F1A17] leading-none">
                     Tasks
                   </h2>
-                  <p className="font-retro-mono text-xs text-[#4D433C] mt-1">
+                  <p className="font-retro-body text-[13px] font-medium text-[#4D433C] tabular-nums mt-1">
                     {completedTasks.length} of {tasks.length} completed ({taskProgressPct}%)
                   </p>
                 </div>
@@ -535,7 +535,7 @@ export default function Dashboard() {
                             {task.name}
                           </span>
                         </div>
-                        <span className="font-retro-mono text-xs text-[#4D433C] shrink-0 whitespace-nowrap pt-0.5">
+                        <span className="font-retro-body text-[13px] font-medium text-[#4D433C] shrink-0 whitespace-nowrap pt-0.5 tabular-nums">
                           {task.due_date ? formatDate(task.due_date) : 'No date'}
                         </span>
                       </li>
@@ -550,10 +550,10 @@ export default function Dashboard() {
               <Card className="p-5 space-y-4">
                 <div className="flex items-center justify-between gap-3 pb-3 border-b-2 border-[#1F1A17]">
                   <div>
-                    <h2 className="font-pixel text-[22px] font-bold text-[#1F1A17] leading-none">
+                    <h2 className="font-retro-body text-xl font-bold text-[#1F1A17] leading-none">
                       Vendors
                     </h2>
-                    <p className="font-retro-mono text-xs text-[#4D433C] mt-1">
+                    <p className="font-retro-body text-[13px] font-medium text-[#4D433C] tabular-nums mt-1">
                       {confirmedVendors.length} of {vendors.length} confirmed
                     </p>
                   </div>
@@ -562,22 +562,22 @@ export default function Dashboard() {
                   </Button>
                 </div>
 
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-1 font-retro-mono">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-1">
                   <div className="pt-2 border-t-4 border-[#A8D5A2]">
-                    <span className="text-[11px] font-bold text-[#4D433C] block">Confirmed</span>
-                    <span className="text-xl font-bold text-[#1F1A17]">{confirmedVendors.length}</span>
+                    <span className="font-retro-body text-[13px] font-medium text-[#4D433C] block">Confirmed</span>
+                    <span className="font-stat-value text-[28px] font-bold leading-tight text-[#1F1A17]">{confirmedVendors.length}</span>
                   </div>
                   <div className="pt-2 border-t-4 border-[#FF6B35]">
-                    <span className="text-[11px] font-bold text-[#4D433C] block">In progress</span>
-                    <span className="text-xl font-bold text-[#1F1A17]">{inProgressVendors.length}</span>
+                    <span className="font-retro-body text-[13px] font-medium text-[#4D433C] block">In progress</span>
+                    <span className="font-stat-value text-[28px] font-bold leading-tight text-[#1F1A17]">{inProgressVendors.length}</span>
                   </div>
                   <div className="pt-2 border-t-4 border-[#B8A1FF]">
-                    <span className="text-[11px] font-bold text-[#4D433C] block">Pending</span>
-                    <span className="text-xl font-bold text-[#1F1A17]">{pendingVendors.length}</span>
+                    <span className="font-retro-body text-[13px] font-medium text-[#4D433C] block">Pending</span>
+                    <span className="font-stat-value text-[28px] font-bold leading-tight text-[#1F1A17]">{pendingVendors.length}</span>
                   </div>
                   <div className="pt-2 border-t-4 border-[#D93A2B]">
-                    <span className="text-[11px] font-bold text-[#4D433C] block">Cancelled</span>
-                    <span className="text-xl font-bold text-[#1F1A17]">{cancelledVendors.length}</span>
+                    <span className="font-retro-body text-[13px] font-medium text-[#4D433C] block">Cancelled</span>
+                    <span className="font-stat-value text-[28px] font-bold leading-tight text-[#1F1A17]">{cancelledVendors.length}</span>
                   </div>
                 </div>
               </Card>
@@ -585,7 +585,7 @@ export default function Dashboard() {
               {/* Compact Month Calendar */}
               <Card className="p-4 space-y-2.5">
                 <div className="flex items-center justify-between">
-                  <span className="font-retro-mono text-xs font-bold uppercase text-[#1F1A17]">
+                  <span className="font-retro-body text-sm font-bold text-[#1F1A17] tabular-nums">
                     {monthName} {currentYear}
                   </span>
                   <div className="flex items-center gap-1">
@@ -608,13 +608,13 @@ export default function Dashboard() {
                   </div>
                 </div>
 
-                <div className="grid grid-cols-7 gap-1 text-center font-retro-mono text-[10px] font-bold text-[#4D433C]">
+                <div className="grid grid-cols-7 gap-1 text-center font-retro-body text-xs font-semibold text-[#4D433C]">
                   {['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'].map((d) => (
                     <span key={d}>{d}</span>
                   ))}
                 </div>
 
-                <div className="grid grid-cols-7 gap-1 text-center font-retro-mono text-[11px]">
+                <div className="grid grid-cols-7 gap-1 text-center font-retro-body text-xs tabular-nums">
                   {Array.from({ length: firstDayOfWeek }).map((_, idx) => (
                     <div key={`empty-${idx}`} className="h-6" />
                   ))}

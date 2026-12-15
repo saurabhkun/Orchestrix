@@ -40,7 +40,7 @@ function Badge({
     <ShadcnBadge
       {...props}
       className={cn(
-        'rounded-none border-2 border-[#1F1A17] shadow-[2px_2px_0_0_#1F1A17] px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wide',
+        'rounded-none border-2 border-[#1F1A17] shadow-[2px_2px_0_0_#1F1A17] px-2.5 py-0.5 text-xs font-bold uppercase tracking-wide',
         badgeVariants({ font, variant }),
         className
       )}

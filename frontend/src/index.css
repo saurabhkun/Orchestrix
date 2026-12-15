@@ -43,7 +43,7 @@
 }
 
 body {
-  font-family: 'Space Grotesk', system-ui, -apple-system, sans-serif;
+  font-family: 'Space Grotesk', 'Noto Sans', system-ui, -apple-system, sans-serif;
   background-color: var(--retro-bg);
   color: var(--retro-ink);
   margin: 0;
@@ -75,15 +75,20 @@ textarea:focus-visible {
 }
 
 .font-retro-body {
-  font-family: 'Space Grotesk', system-ui, sans-serif;
+  font-family: 'Space Grotesk', 'Noto Sans', system-ui, sans-serif;
 }
 
 .font-retro-mono {
-  font-family: 'Space Mono', ui-monospace, SFMono-Regular, monospace;
+  font-family: 'Space Mono', 'Noto Sans', ui-monospace, SFMono-Regular, monospace;
+}
+
+.font-stat-value {
+  font-family: 'Space Grotesk', 'Noto Sans', system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
 }
 
 .retro-theme {
-  font-family: 'Space Grotesk', system-ui, sans-serif;
+  font-family: 'Space Grotesk', 'Noto Sans', system-ui, sans-serif;
   background-color: var(--retro-bg);
   color: var(--retro-ink);
 }

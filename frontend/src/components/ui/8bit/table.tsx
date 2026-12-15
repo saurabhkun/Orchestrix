@@ -52,7 +52,7 @@ function TableHead({ className, ...props }: React.ComponentProps<'th'>) {
   return (
     <th
       className={cn(
-        'px-4 py-3 text-left align-middle font-retro-mono text-[11px] font-bold uppercase tracking-wide text-[#1F1A17] whitespace-nowrap',
+        'px-4 py-3 text-left align-middle font-retro-body text-xs font-bold uppercase tracking-wide text-[#1F1A17] whitespace-nowrap',
         className
       )}
       {...props}

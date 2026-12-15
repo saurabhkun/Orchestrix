@@ -253,7 +253,7 @@ export default function Settings() {
         <Card className="p-5 sm:p-7 space-y-5">
           <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3 pb-4 border-b-2 border-[#1F1A17]">
             <div>
-              <h2 className="font-pixel text-[22px] font-bold text-[#1F1A17] leading-tight">
+              <h2 className="font-retro-body text-xl font-bold text-[#1F1A17] leading-tight">
                 {activeEvent.name}
               </h2>
               <p className="font-retro-body text-xs text-[#4D433C] mt-1">
@@ -413,7 +413,7 @@ export default function Settings() {
                     Total budget ceiling (INR ₹)
                   </label>
                   {Number.isFinite(parsedBudgetPreview) && parsedBudgetPreview > 0 && (
-                    <span className="font-retro-mono text-xs font-bold text-[#4D433C]">
+                    <span className="font-retro-body text-xs font-semibold text-[#4D433C]">
                       {formatINR(parsedBudgetPreview)}
                     </span>
                   )}

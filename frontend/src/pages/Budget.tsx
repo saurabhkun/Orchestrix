@@ -336,13 +336,13 @@ export default function Budget() {
           {/* 1. Summary First: Ceiling, Allocated, Spent, Remaining */}
           <Card className="p-5 sm:p-6 space-y-4">
             <div className="flex flex-wrap items-baseline justify-between gap-2 pb-3 border-b-2 border-[#1F1A17]">
-              <h2 className="font-pixel text-[22px] font-bold text-[#1F1A17] leading-none">
+              <h2 className="font-retro-body text-xl font-bold text-[#1F1A17] leading-none">
                 Budget summary
               </h2>
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 font-retro-mono text-xs text-[#4D433C]">
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 font-retro-body text-[13px] font-medium text-[#4D433C] tabular-nums">
                 <span>
                   Unallocated:{' '}
-                  <strong className={unallocatedBudget < 0 ? 'text-[#D93A2B]' : 'text-[#1F1A17]'}>
+                  <strong className={unallocatedBudget < 0 ? 'text-[#B42318]' : 'text-[#1F1A17]'}>
                     {formatINR(unallocatedBudget)}
                   </strong>
                 </span>
@@ -354,47 +354,47 @@ export default function Budget() {
 
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
               <div className="space-y-1">
-                <span className="font-retro-mono text-[11px] font-bold uppercase text-[#4D433C] block">
+                <span className="font-retro-body text-[13px] sm:text-sm font-medium text-[#4D433C] block">
                   Ceiling
                 </span>
-                <p className="font-retro-mono text-xl sm:text-2xl font-bold text-[#1F1A17]">
+                <p className="font-stat-value text-[28px] sm:text-[32px] font-bold leading-tight text-[#1F1A17]">
                   {formatINR(totalBudget)}
                 </p>
-                <p className="font-retro-body text-xs text-[#4D433C]">Authorized budget cap</p>
+                <p className="font-retro-body text-[13px] font-medium text-[#4D433C]">Authorized budget cap</p>
               </div>
 
               <div className="space-y-1">
-                <span className="font-retro-mono text-[11px] font-bold uppercase text-[#4D433C] block">
+                <span className="font-retro-body text-[13px] sm:text-sm font-medium text-[#4D433C] block">
                   Allocated
                 </span>
-                <p className={`font-retro-mono text-xl sm:text-2xl font-bold ${isOverAllocated ? 'text-[#D93A2B]' : 'text-[#1F1A17]'}`}>
+                <p className={`font-stat-value text-[28px] sm:text-[32px] font-bold leading-tight ${isOverAllocated ? 'text-[#B42318]' : 'text-[#1F1A17]'}`}>
                   {formatINR(allocatedBudget)}
                 </p>
-                <p className="font-retro-body text-xs text-[#4D433C]">
+                <p className="font-retro-body text-[13px] font-medium text-[#4D433C] tabular-nums">
                   {allocatedPct}% of ceiling
                 </p>
               </div>
 
               <div className="space-y-1">
-                <span className="font-retro-mono text-[11px] font-bold uppercase text-[#4D433C] block">
+                <span className="font-retro-body text-[13px] sm:text-sm font-medium text-[#4D433C] block">
                   Spent
                 </span>
-                <p className="font-retro-mono text-xl sm:text-2xl font-bold text-[#1F1A17]">
+                <p className="font-stat-value text-[28px] sm:text-[32px] font-bold leading-tight text-[#1F1A17]">
                   {formatINR(actualExpenses)}
                 </p>
-                <p className="font-retro-body text-xs text-[#4D433C]">
+                <p className="font-retro-body text-[13px] font-medium text-[#4D433C] tabular-nums">
                   {expenses.length} recorded item{expenses.length === 1 ? '' : 's'}
                 </p>
               </div>
 
               <div className="space-y-1">
-                <span className="font-retro-mono text-[11px] font-bold uppercase text-[#4D433C] block">
+                <span className="font-retro-body text-[13px] sm:text-sm font-medium text-[#4D433C] block">
                   Remaining
                 </span>
-                <p className={`font-retro-mono text-xl sm:text-2xl font-bold ${isDeficit ? 'text-[#D93A2B]' : 'text-[#1F1A17]'}`}>
+                <p className={`font-stat-value text-[28px] sm:text-[32px] font-bold leading-tight ${isDeficit ? 'text-[#B42318]' : 'text-[#1F1A17]'}`}>
                   {formatINR(unspentBudget)}
                 </p>
-                <p className="font-retro-body text-xs text-[#4D433C]">
+                <p className="font-retro-body text-[13px] font-medium text-[#4D433C] tabular-nums">
                   Cash left: {formatINR(cashRemaining)}
                 </p>
               </div>
@@ -406,10 +406,10 @@ export default function Budget() {
             <Card className="lg:col-span-7 p-5 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b-2 border-[#1F1A17]">
                 <div>
-                  <h2 className="font-pixel text-[22px] font-bold text-[#1F1A17] leading-none">
+                  <h2 className="font-retro-body text-xl font-bold text-[#1F1A17] leading-none">
                     Categories ({categories.length})
                   </h2>
-                  <p className="font-retro-mono text-xs text-[#4D433C] mt-1">
+                  <p className="font-retro-body text-[13px] font-medium text-[#4D433C] tabular-nums mt-1">
                     {unallocatedBudget > 0
                       ? `${formatINR(unallocatedBudget)} unallocated below ceiling`
                       : unallocatedBudget < 0
@@ -480,16 +480,16 @@ export default function Budget() {
                             </button>
                           </div>
 
-                          <div className="grid grid-cols-2 gap-2 font-retro-mono text-xs">
+                          <div className="grid grid-cols-2 gap-2 font-retro-body text-[13px] tabular-nums">
                             <div>
-                              <span className="text-[10px] uppercase text-[#4D433C] block">Allocated</span>
-                              <span className="font-bold text-[#1F1A17]">
+                              <span className="text-xs font-medium text-[#4D433C] block">Allocated</span>
+                              <span className="font-stat-value font-bold text-[#1F1A17]">
                                 {formatINR(cat.allocated_amount)} ({pct}%)
                               </span>
                             </div>
                             <div>
-                              <span className="text-[10px] uppercase text-[#4D433C] block">Spent</span>
-                              <span className="text-[#1F1A17]">{formatINR(spent)}</span>
+                              <span className="text-xs font-medium text-[#4D433C] block">Spent</span>
+                              <span className="font-stat-value text-[#1F1A17]">{formatINR(spent)}</span>
                             </div>
                           </div>
 
@@ -546,10 +546,10 @@ export default function Budget() {
                                   )}
                                 </div>
                               </TableCell>
-                              <TableCell className="text-right font-retro-mono font-bold whitespace-nowrap">
+                              <TableCell className="text-right font-stat-value font-bold whitespace-nowrap">
                                 {formatINR(cat.allocated_amount)}
                               </TableCell>
-                              <TableCell className="text-right font-retro-mono whitespace-nowrap">
+                              <TableCell className="text-right font-stat-value whitespace-nowrap">
                                 {formatINR(spent)}
                               </TableCell>
                               <TableCell className="min-w-28">
@@ -560,7 +560,7 @@ export default function Budget() {
                                     progressBg={cat.allocated_amount > totalBudget ? 'bg-[#D93A2B]' : 'bg-[#FF6B35]'}
                                     aria-label={`${cat.name}: ${pct}%`}
                                   />
-                                  <span className="font-retro-mono text-[11px] text-[#4D433C] block">
+                                  <span className="font-retro-body text-xs font-medium text-[#4D433C] tabular-nums block">
                                     {pct}% of cap
                                   </span>
                                 </div>
@@ -590,10 +590,10 @@ export default function Budget() {
             {/* Chart + Explicit Text Alternative */}
             <Card className="lg:col-span-5 p-5 space-y-4">
               <div className="pb-3 border-b-2 border-[#1F1A17]">
-                <h2 className="font-pixel text-[22px] font-bold text-[#1F1A17] leading-none">
+                <h2 className="font-retro-body text-xl font-bold text-[#1F1A17] leading-none">
                   Allocation chart
                 </h2>
-                <p className="font-retro-body text-xs text-[#4D433C] mt-1">
+                <p className="font-retro-body text-[13px] font-medium text-[#4D433C] mt-1">
                   Visual distribution with exact rupee and share text breakdown below.
                 </p>
               </div>
@@ -633,7 +633,7 @@ export default function Budget() {
 
                   {/* Text alternative for chart data */}
                   <div role="region" aria-label="Budget share text breakdown" className="border-t-2 border-[#1F1A17] pt-3 space-y-2">
-                    <p className="font-retro-mono text-[11px] font-bold uppercase text-[#1F1A17]">
+                    <p className="font-retro-body text-xs font-bold uppercase text-[#1F1A17]">
                       Share breakdown (text summary)
                     </p>
                     <ul className="divide-y divide-[#1F1A17]/20">
@@ -652,7 +652,7 @@ export default function Budget() {
                               {item.name}
                             </span>
                           </div>
-                          <span className="font-retro-mono font-bold text-[#1F1A17] shrink-0 whitespace-nowrap">
+                          <span className="font-stat-value font-bold text-[#1F1A17] shrink-0 whitespace-nowrap">
                             {formatINR(item.value)} ({item.pct}%)
                           </span>
                         </li>
@@ -668,10 +668,10 @@ export default function Budget() {
           <Card className="p-5 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b-2 border-[#1F1A17]">
               <div>
-                <h2 className="font-pixel text-[22px] font-bold text-[#1F1A17] leading-none">
+                <h2 className="font-retro-body text-xl font-bold text-[#1F1A17] leading-none">
                   Expenses ({expenses.length})
                 </h2>
-                <p className="font-retro-body text-xs text-[#4D433C] mt-1">
+                <p className="font-retro-body text-[13px] font-medium text-[#4D433C] mt-1">
                   Track quoted vs actual bills and mark disbursements paid.
                 </p>
               </div>
@@ -700,7 +700,7 @@ export default function Budget() {
                           <p className="font-retro-body text-sm font-bold text-[#1F1A17] break-words">
                             {exp.name}
                           </p>
-                          <p className="font-retro-mono text-xs text-[#4D433C]">
+                          <p className="font-retro-body text-[13px] font-medium text-[#4D433C]">
                             Vendor: {exp.vendor_name || 'Unassigned'}
                           </p>
                         </div>
@@ -716,7 +716,7 @@ export default function Budget() {
                         </button>
                       </div>
 
-                      <div className="flex flex-wrap items-center justify-between gap-2 font-retro-mono text-xs">
+                      <div className="flex flex-wrap items-center justify-between gap-2 font-stat-value text-[13px]">
                         <div>
                           <span className="text-[#4D433C]">Est: </span>
                           <strong>{formatINR(exp.estimated_cost)}</strong>

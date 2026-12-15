@@ -864,7 +864,7 @@ export default function Vendors() {
                             </p>
                           )}
                           {vendor.place_details_error && (
-                            <p className="font-retro-mono text-[11px] text-[#D93A2B]">
+                            <p className="font-retro-body text-xs font-medium text-[#B42318]">
                               {vendor.place_details_error}
                             </p>
                           )}
@@ -874,20 +874,20 @@ export default function Vendors() {
                         </Badge>
                       </div>
 
-                      <div className="grid grid-cols-2 gap-2 font-retro-mono text-xs">
+                      <div className="grid grid-cols-2 gap-2 font-retro-body text-[13px] tabular-nums">
                         <div>
-                          <span className="text-[10px] uppercase text-[#4D433C] block">Cost</span>
-                          <span className="font-bold text-[#1F1A17]">
+                          <span className="text-xs font-medium text-[#4D433C] block">Cost</span>
+                          <span className="font-stat-value font-bold text-[#1F1A17]">
                             {vendor.estimated_cost ? formatINR(vendor.estimated_cost) : 'Quote pending'}
                           </span>
                           {vendor.actual_cost !== null && vendor.actual_cost !== undefined && (
-                            <span className="block text-[11px] text-[#4D433C]">
+                            <span className="block font-stat-value text-xs text-[#4D433C]">
                               Actual: {formatINR(vendor.actual_cost)}
                             </span>
                           )}
                         </div>
                         <div>
-                          <span className="text-[10px] uppercase text-[#4D433C] block">
+                          <span className="text-xs font-medium text-[#4D433C] block">
                             Contact &amp; Links
                           </span>
                           {vendor.google_place_id ? (
@@ -912,7 +912,7 @@ export default function Vendors() {
                                   );
                                 }
                                 return (
-                                  <span className="font-retro-mono text-[11px] text-[#4D433C] block">
+                                  <span className="font-retro-body text-xs text-[#4D433C] block">
                                     {vendor.place_details ? 'Phone number unavailable' : 'Phone unavailable'}
                                   </span>
                                 );
@@ -1033,7 +1033,7 @@ export default function Vendors() {
                         <TableCell>
                           <div className="space-y-0.5 max-w-xs">
                             <div className="flex flex-wrap items-center gap-1.5">
-                              <span className="font-retro-mono text-[11px] font-bold uppercase text-[#4D433C]">
+                              <span className="font-retro-mono text-xs font-bold uppercase text-[#4D433C]">
                                 {vendor.category}
                               </span>
                               {vendor.google_place_id && (
@@ -1051,7 +1051,7 @@ export default function Vendors() {
                               </span>
                             )}
                             {vendor.place_details_error && (
-                              <span className="font-retro-mono text-[11px] text-[#D93A2B] block">
+                              <span className="font-retro-body text-xs font-medium text-[#B42318] block">
                                 {vendor.place_details_error}
                               </span>
                             )}
@@ -1062,7 +1062,7 @@ export default function Vendors() {
                             )}
                           </div>
                         </TableCell>
-                        <TableCell className="text-right font-retro-mono whitespace-nowrap">
+                        <TableCell className="text-right font-stat-value whitespace-nowrap">
                           <span className="font-bold block">
                             {vendor.estimated_cost ? formatINR(vendor.estimated_cost) : 'Quote pending'}
                           </span>

@@ -57,11 +57,11 @@ export default function HowItWorksSection() {
                 <div className="space-y-3">
                   <div className="flex items-center justify-between gap-2">
                     <span
-                      className={`font-pixel text-[15px] font-bold px-2.5 py-1 border-2 border-[#1F1A17] text-[#1F1A17] ${step.badgeColor}`}
+                      className={`font-retro-mono text-xs font-bold px-2.5 py-1 border-2 border-[#1F1A17] text-[#1F1A17] ${step.badgeColor}`}
                     >
                       {step.level}
                     </span>
-                    <span className="font-retro-mono text-[11px] font-bold uppercase text-[#4D433C]">
+                    <span className="font-retro-mono text-xs font-bold uppercase text-[#4D433C]">
                       {step.agent}
                     </span>
                   </div>
@@ -75,7 +75,7 @@ export default function HowItWorksSection() {
                   </p>
                 </div>
 
-                <div className="pt-3 border-t-2 border-[#1F1A17] font-retro-mono text-[11px] font-bold text-[#1F1A17]">
+                <div className="pt-3 border-t-2 border-[#1F1A17] font-retro-body text-[13px] font-semibold text-[#1F1A17]">
                   {step.reward}
                 </div>
               </Card>

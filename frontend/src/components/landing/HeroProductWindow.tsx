@@ -29,10 +29,10 @@ export default function HeroProductWindow() {
             </div>
 
             <div className="min-w-0">
-              <h2 className="font-pixel text-[20px] sm:text-[24px] font-bold text-[#1F1A17] leading-none truncate">
+              <h2 className="font-retro-body text-[20px] sm:text-[24px] font-bold text-[#1F1A17] leading-none truncate">
                 {HERO_SAMPLE_EVENT.title}
               </h2>
-              <p className="font-retro-mono text-[11px] sm:text-[12px] text-[#4D433C] mt-1">
+              <p className="font-retro-body text-[13px] sm:text-[14px] font-medium text-[#4D433C] tabular-nums mt-1">
                 {HERO_SAMPLE_EVENT.meta}
               </p>
             </div>
@@ -60,7 +60,7 @@ export default function HeroProductWindow() {
               <TabsTrigger value="risks">Risks</TabsTrigger>
             </TabsList>
 
-            <span className="font-retro-mono text-[11px] font-bold px-2.5 py-1 bg-[#A8D5A2] text-[#1F1A17] border-2 border-[#1F1A17] inline-flex items-center gap-1.5">
+            <span className="font-retro-mono text-xs font-bold px-2.5 py-1 bg-[#A8D5A2] text-[#1F1A17] border-2 border-[#1F1A17] inline-flex items-center gap-1.5">
               <Check size={12} strokeWidth={3} aria-hidden="true" />
               Deterministic checks: PASS
             </span>
@@ -69,10 +69,10 @@ export default function HeroProductWindow() {
           {/* Tab 1: Budget */}
           <TabsContent value="budget" className="p-4 sm:p-6 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="font-retro-mono text-[12px] font-bold uppercase text-[#1F1A17]">
+              <span className="font-retro-body text-[13px] font-bold uppercase text-[#1F1A17]">
                 Category budget allocation
               </span>
-              <span className="font-retro-mono text-[12px] text-[#4D433C]">
+              <span className="font-retro-body text-[13px] font-medium text-[#4D433C] tabular-nums">
                 40% mandatory, 60% variable
               </span>
             </div>
@@ -90,7 +90,7 @@ export default function HeroProductWindow() {
                         {cat.label}
                       </span>
                       <span
-                        className={`font-retro-mono text-[10px] font-bold uppercase px-1.5 py-0.5 border border-[#1F1A17] inline-flex items-center gap-1 shrink-0 ${
+                        className={`font-retro-mono text-xs font-bold uppercase px-1.5 py-0.5 border border-[#1F1A17] inline-flex items-center gap-1 shrink-0 ${
                           isMandatory
                             ? 'bg-[#FF6B35] text-[#1F1A17]'
                             : 'bg-[#FBF5E9] text-[#1F1A17]'
@@ -108,16 +108,16 @@ export default function HeroProductWindow() {
                       aria-label={`${cat.label}: ${cat.percentage}%`}
                     />
 
-                    <div className="flex items-baseline justify-between font-retro-mono text-[12px] text-[#1F1A17]">
+                    <div className="flex items-baseline justify-between font-stat-value text-sm text-[#1F1A17]">
                       <span className="font-bold">{cat.amountFormatted}</span>
-                      <span className="text-[#4D433C]">{cat.percentage}%</span>
+                      <span className="font-medium text-[#4D433C]">{cat.percentage}%</span>
                     </div>
                   </div>
                 );
               })}
             </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t-2 border-[#1F1A17] font-retro-mono text-[13px]">
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t-2 border-[#1F1A17] font-stat-value text-sm">
               <span className="font-bold text-[#1F1A17]">Total allocated budget</span>
               <span className="font-bold text-[#1F1A17] bg-[#A8D5A2] border-2 border-[#1F1A17] px-2.5 py-0.5">
                 {HERO_SAMPLE_EVENT.budgetTotalFormatted}
@@ -144,7 +144,7 @@ export default function HeroProductWindow() {
               <button
                 type="button"
                 onClick={() => setActiveTab('risks')}
-                className="font-retro-mono text-[11px] font-bold uppercase text-[#1F1A17] underline underline-offset-4 hover:text-[#D93A2B] shrink-0 cursor-pointer self-start sm:self-center"
+                className="font-retro-body text-xs font-bold uppercase text-[#1F1A17] underline underline-offset-4 hover:text-[#B42318] shrink-0 cursor-pointer self-start sm:self-center"
               >
                 Inspect mitigation
               </button>
@@ -154,10 +154,10 @@ export default function HeroProductWindow() {
           {/* Tab 2: Timeline */}
           <TabsContent value="timeline" className="p-4 sm:p-6 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="font-retro-mono text-[12px] font-bold uppercase text-[#1F1A17]">
+              <span className="font-retro-body text-[13px] font-bold uppercase text-[#1F1A17]">
                 Dependency-ordered execution queue
               </span>
-              <span className="font-retro-mono text-[12px] text-[#4D433C]">
+              <span className="font-retro-body text-[13px] font-medium text-[#4D433C] tabular-nums">
                 3 tasks, DAG validated
               </span>
             </div>
@@ -169,20 +169,20 @@ export default function HeroProductWindow() {
                   className="border-2 border-[#1F1A17] bg-[#F3E9D7] p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                 >
                   <div className="flex items-start sm:items-center gap-3">
-                    <span className="font-pixel text-[15px] font-bold w-8 h-8 bg-[#B8A1FF] text-[#1F1A17] border-2 border-[#1F1A17] flex items-center justify-center shrink-0">
+                    <span className="font-retro-mono text-xs font-bold w-8 h-8 bg-[#B8A1FF] text-[#1F1A17] border-2 border-[#1F1A17] flex items-center justify-center shrink-0">
                       0{task.step}
                     </span>
                     <div>
                       <p className="font-retro-body text-[14px] font-bold text-[#1F1A17]">
                         {task.title}
                       </p>
-                      <span className="font-retro-mono text-[11px] text-[#4D433C]">
+                      <span className="font-retro-body text-[13px] font-medium text-[#4D433C]">
                         {task.dependency}
                       </span>
                     </div>
                   </div>
 
-                  <span className="font-retro-mono text-[12px] font-bold px-2.5 py-1 bg-[#FBF5E9] border-2 border-[#1F1A17] text-[#1F1A17] inline-flex items-center gap-1.5 self-start sm:self-center shrink-0">
+                  <span className="font-retro-body text-xs font-bold px-2.5 py-1 bg-[#FBF5E9] border-2 border-[#1F1A17] text-[#1F1A17] inline-flex items-center gap-1.5 self-start sm:self-center shrink-0 tabular-nums">
                     <Calendar size={12} aria-hidden="true" />
                     {task.window}
                   </span>
@@ -200,8 +200,8 @@ export default function HeroProductWindow() {
               className="border-2 border-[#1F1A17] border-l-[6px] border-l-[#D93A2B] bg-[#FDE6E2] p-4 space-y-2"
             >
               <div className="flex items-center gap-2">
-                <AlertTriangle size={16} className="text-[#D93A2B]" aria-hidden="true" />
-                <span className="font-retro-mono text-[11px] font-bold uppercase text-[#D93A2B]">
+                <AlertTriangle size={16} className="text-[#B42318]" aria-hidden="true" />
+                <span className="font-retro-mono text-xs font-bold uppercase text-[#B42318]">
                   Devil&apos;s Advocate alert
                 </span>
               </div>
@@ -216,7 +216,7 @@ export default function HeroProductWindow() {
 
             <div className="space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="font-retro-mono text-[11px] font-bold uppercase text-[#4D433C]">
+                <span className="font-retro-body text-[13px] font-semibold text-[#4D433C]">
                   Interactive revision preview
                 </span>
                 <Button
@@ -241,7 +241,7 @@ export default function HeroProductWindow() {
                 firstContent={
                   <div className="p-4 bg-[#FBF5E9] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                     <div>
-                      <span className="font-retro-mono text-[11px] font-bold uppercase text-[#D93A2B]">
+                      <span className="font-retro-mono text-xs font-bold uppercase text-[#B42318]">
                         BEFORE: UNBUFFERED SCHEDULE
                       </span>
                       <p className="font-retro-body text-[14px] font-bold text-[#1F1A17] mt-0.5">
@@ -256,7 +256,7 @@ export default function HeroProductWindow() {
                 secondContent={
                   <div className="p-4 bg-[#A8D5A2] flex flex-col sm:flex-row sm:items-center justify-between gap-2 h-full">
                     <div>
-                      <span className="font-retro-mono text-[11px] font-bold uppercase text-[#1F1A17]">
+                      <span className="font-retro-mono text-xs font-bold uppercase text-[#1F1A17]">
                         AFTER: REVISED TIMELINE
                       </span>
                       <p className="font-retro-body text-[14px] font-bold text-[#1F1A17] mt-0.5">

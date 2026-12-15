@@ -214,7 +214,7 @@ export default function MyEvents() {
                           </Badge>
                         </div>
 
-                        <div className="flex items-center justify-between gap-2 font-retro-mono text-xs">
+                        <div className="flex items-center justify-between gap-2 font-stat-value text-sm">
                           <span>{ev.guest_count} guests</span>
                           <strong>{formatINR(ev.total_budget)}</strong>
                         </div>
@@ -279,9 +279,9 @@ export default function MyEvents() {
                                 </div>
                               </div>
                             </TableCell>
-                            <TableCell className="font-retro-mono whitespace-nowrap">
+                            <TableCell className="font-retro-body text-sm whitespace-nowrap tabular-nums">
                               <span className="font-bold block">{formatDate(ev.event_date)}</span>
-                              <span className="text-xs text-[#4D433C]">
+                              <span className="text-xs font-medium text-[#4D433C]">
                                 {ev.days_remaining}d left
                               </span>
                             </TableCell>
@@ -289,11 +289,11 @@ export default function MyEvents() {
                               <span className="font-medium block">
                                 {ev.location || 'Location TBA'}
                               </span>
-                              <span className="font-retro-mono text-xs text-[#4D433C]">
+                              <span className="font-retro-body text-[13px] font-medium text-[#4D433C] tabular-nums">
                                 {ev.guest_count} guests
                               </span>
                             </TableCell>
-                            <TableCell className="text-right font-retro-mono font-bold whitespace-nowrap">
+                            <TableCell className="text-right font-stat-value font-bold whitespace-nowrap">
                               {formatINR(ev.total_budget)}
                             </TableCell>
                             <TableCell>

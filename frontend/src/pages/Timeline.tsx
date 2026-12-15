@@ -145,7 +145,7 @@ export default function Timeline() {
           role="alert"
           className="border-2 border-[#1F1A17] bg-[#FDE6E2] p-4 space-y-2 text-sm font-retro-body text-[#1F1A17]"
         >
-          <p className="font-retro-mono text-xs font-bold uppercase text-[#D93A2B]">
+          <p className="font-retro-body text-xs font-bold uppercase text-[#B42318]">
             Scheduling conflicts detected
           </p>
           <ul className="list-disc list-inside space-y-1 text-xs">
@@ -180,7 +180,7 @@ export default function Timeline() {
       ) : (
         <Card className="p-5 sm:p-6 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b-2 border-[#1F1A17]">
-            <h2 className="font-pixel text-[22px] font-bold text-[#1F1A17] leading-none">
+            <h2 className="font-retro-body text-xl font-bold text-[#1F1A17] leading-none">
               Execution sequence ({tasks.length})
             </h2>
             <Button type="button" variant="outline" size="sm" onClick={() => navigate('/tasks')}>
@@ -242,7 +242,7 @@ export default function Timeline() {
                     </p>
                   )}
 
-                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1 font-retro-mono text-xs text-[#4D433C]">
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1 font-retro-body text-[13px] font-medium text-[#4D433C] tabular-nums">
                     {scheduledDates?.start_date && scheduledDates?.end_date && (
                       <span className="text-[#1F1A17] font-bold">
                         Window: {formatDate(scheduledDates.start_date)} to {formatDate(scheduledDates.end_date)}
@@ -253,7 +253,7 @@ export default function Timeline() {
                   </div>
 
                   {task.dependency_ids && task.dependency_ids.length > 0 && (
-                    <p className="font-retro-mono text-xs text-[#1F1A17]">
+                    <p className="font-retro-body text-[13px] font-medium text-[#1F1A17]">
                       Depends on:{' '}
                       {depNames.length > 0
                         ? depNames.join(', ')

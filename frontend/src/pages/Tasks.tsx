@@ -369,7 +369,7 @@ export default function Tasks() {
                       )}
 
                       <div className="pl-8 space-y-2">
-                        <p className="font-retro-mono text-xs text-[#4D433C]">
+                        <p className="font-retro-body text-[13px] font-medium text-[#4D433C] tabular-nums">
                           {task.duration_days}d ·{' '}
                           {task.due_date ? `Due ${formatDate(task.due_date)}` : 'No due date'}
                           {task.assigned_to ? ` · ${task.assigned_to}` : ''}
@@ -443,17 +443,17 @@ export default function Tasks() {
                                 </span>
                               )}
                               {task.assigned_to && (
-                                <span className="font-retro-mono text-[11px] text-[#4D433C] block">
+                                <span className="font-retro-body text-xs font-medium text-[#4D433C] block">
                                   Owner: {task.assigned_to}
                                 </span>
                               )}
                             </div>
                           </TableCell>
-                          <TableCell className="font-retro-mono whitespace-nowrap">
+                          <TableCell className="font-retro-body text-sm whitespace-nowrap tabular-nums">
                             <span className="font-bold block">
                               {task.due_date ? formatDate(task.due_date) : 'No due date'}
                             </span>
-                            <span className="text-xs text-[#4D433C]">{task.duration_days} day(s)</span>
+                            <span className="text-xs font-medium text-[#4D433C]">{task.duration_days} day(s)</span>
                           </TableCell>
                           <TableCell>
                             <div className="flex flex-wrap items-center gap-1.5">
