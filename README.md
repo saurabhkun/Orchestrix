@@ -43,17 +43,25 @@ Full feature details, limits, and how-to steps are documented in [docs/FEATURES.
 
 Verified captures from the pixel-beige UI in `docs/screenshots/`:
 
-| Landing Page | Event Planner |
+| Landing Page | Dashboard |
 | :---: | :---: |
-| ![Landing Page](docs/screenshots/landing-page.png) | ![Event Planner](docs/screenshots/event-planner.png) |
+| ![Landing Page](docs/screenshots/landing-page.png) | ![Dashboard](docs/screenshots/dashboard.png) |
 
-| Three-Agent Handoff Trace | Budget Management |
+| Event Planner | Three-Agent Handoff Trace |
 | :---: | :---: |
-| ![Agent Handoff Trace](docs/screenshots/agent-handoff-trace.png) | ![Budget Management](docs/screenshots/budget-management.png) |
+| ![Event Planner](docs/screenshots/event-planner.png) | ![Agent Handoff Trace](docs/screenshots/agent-handoff-trace.png) |
 
-| Task Checklist | Vendor Directory |
+| Budget Management | Task Checklist |
 | :---: | :---: |
-| ![Task Checklist](docs/screenshots/task-checklist.png) | ![Vendor Directory](docs/screenshots/vendor-directory.png) |
+| ![Budget Management](docs/screenshots/budget-management.png) | ![Task Checklist](docs/screenshots/task-checklist.png) |
+
+| Vendor Directory | Creative Studio Canvas |
+| :---: | :---: |
+| ![Vendor Directory](docs/screenshots/vendor-directory.png) | ![Creative Studio Canvas](docs/screenshots/creative-studio-canvas.png) |
+
+| Creative Studio Theme & Decor | Showcase & Support |
+| :---: | :---: |
+| ![Creative Studio Theme](docs/screenshots/creative-studio-theme.png) | ![Showcase & Support](docs/screenshots/showcase-support.png) |
 
 ---
 

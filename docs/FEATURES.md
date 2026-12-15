@@ -39,7 +39,7 @@ Complete feature-by-feature reference verified against `frontend/src/App.tsx`, `
 - **How to use it:** Select an event in the top bar and review overdue/upcoming items or jump directly to `/timeline`, `/workspace`, `/budget`, `/tasks`, or `/vendors`.
 - **How it works:** Aggregates `GET /api/v1/events/{id}`, `/budget/`, `/tasks/`, `/vendors/`, and `/plan-details` in the frontend.
 - **Limits:** Summarizes one active event at a time.
-- **Screenshot:** Not yet captured (`docs/screenshots/dashboard.png` missing).
+- **Screenshot:** `docs/screenshots/dashboard.png`
 
 ### My Events (`/events`)
 - **What it does:** Lists all events owned by the signed-in user with search, status filter, active-event switching, and deletion.
@@ -110,7 +110,7 @@ Complete feature-by-feature reference verified against `frontend/src/App.tsx`, `
 - **How to use it:** Open `/creative`, attach an event or fill the Creative Brief, click **Generate Concept** (AI via Groq or deterministic template fallback), optionally click **Generate AI Visual Concept**, and click **Save Design**.
 - **How it works:** Copy/concept generation runs via `POST /api/v1/creative/generate` (Groq or deterministic template fallback); visual image generation runs via `POST /api/v1/creative/visual-preview` (`gemini-2.5-flash-image`, rate-limited); saved designs persist in `creative_designs` via `/api/v1/creative/designs`.
 - **Limits:** AI visual previews require `GEMINI_API_KEY`; budget alternatives are illustrative cost assumptions, not vendor quotes.
-- **Screenshot:** Not yet captured (`docs/screenshots/creative-studio-theme.png` missing).
+- **Screenshot:** `docs/screenshots/creative-studio-theme.png` and `docs/screenshots/creative-studio.png`
 
 ### Invitation Studio and Poster Studio (Canva-Like Canvas Editor)
 - **What it does:** Interactive 3-pane visual editor (`CanvaStudioEditor.tsx`) for invitations and event posters.
@@ -127,7 +127,7 @@ Complete feature-by-feature reference verified against `frontend/src/App.tsx`, `
   - **Exports (`canvasExporter.ts`):** Pure HTML5 offscreen `<canvas>` export to **PNG**, **JPG**, and **PDF** (`buildPdfFromJpegBytes`, PDF 1.4 wrapping JPEG at exact canvas dimensions).
   - **AI vs Template:** Templates, shapes, motifs, backgrounds, and PNG/JPG/PDF exports are 100% deterministic client-side; only the optional **AI Art** tab and **Generate Concept** brief copy use backend AI.
 - **Limits:** AI Art requires `GEMINI_API_KEY`.
-- **Screenshot:** Not yet captured (`docs/screenshots/creative-studio-canvas.png` missing).
+- **Screenshot:** `docs/screenshots/creative-studio-canvas.png`
 
 ---
 
@@ -137,7 +137,7 @@ Complete feature-by-feature reference verified against `frontend/src/App.tsx`, `
 - **Customer Reviews and Testimonials:** Database-backed platform and vendor reviews (`CustomerReview` via `/api/v1/community/reviews`) with 1 to 5 ratings, moderation status, abuse reporting (`POST /reviews/{id}/report`), and a `Verified Event` badge (`is_verified_customer`) granted only when the user links an actual event owned by their account.
 - **Success Stories:** Database-backed case studies (`SuccessStory` via `/api/v1/community/stories`) capturing event type, budget range, services used, challenges, solutions, and outcome.
 - **FAQs, Support Tracking, and Admin Moderation:** 4 static in-code FAQs (`_FAQS` in `customer_experience.py`), database-backed support/complaint/suggestion tickets (`/api/v1/community/support`), and admin moderation endpoints (`/community/moderation/*`) gated by the `ADMIN_EMAILS` environment variable allowlist.
-- **Screenshot:** Not yet captured (`docs/screenshots/showcase-support.png` missing).
+- **Screenshot:** `docs/screenshots/showcase-support.png`
 
 ---
 
@@ -153,21 +153,25 @@ Complete feature-by-feature reference verified against `frontend/src/App.tsx`, `
 
 ### Files Currently in `docs/`
 - `docs/screenshots/landing-page.png`
+- `docs/screenshots/dashboard.png`
 - `docs/screenshots/event-planner.png`
 - `docs/screenshots/agent-handoff-trace.png`
 - `docs/screenshots/budget-management.png`
+- `docs/screenshots/budget-categories.png`
 - `docs/screenshots/task-checklist.png`
+- `docs/screenshots/preparation-tasks.png`
 - `docs/screenshots/vendor-directory.png`
+- `docs/screenshots/creative-studio.png`
+- `docs/screenshots/creative-studio-theme.png`
+- `docs/screenshots/creative-studio-canvas.png`
+- `docs/screenshots/showcase-support.png`
+- `docs/screenshots/navbar.png`
 
 ### Missing Screenshots Checklist (Recommended Filenames)
 Add these to `docs/screenshots/` if you want full visual coverage in `docs/FEATURES.md`:
-- [ ] `docs/screenshots/dashboard.png` (Dashboard at 1536px)
 - [ ] `docs/screenshots/my-events.png` (My Events list)
 - [ ] `docs/screenshots/planner-manual.png` (Manual Baseline planner)
 - [ ] `docs/screenshots/timeline.png` (Topological Timeline view)
 - [ ] `docs/screenshots/event-day.png` (Event Day Command Center)
 - [ ] `docs/screenshots/ai-workspace-replan.png` (AI Workspace replan preview & version history)
 - [ ] `docs/screenshots/event-settings.png` (Event Settings form)
-- [ ] `docs/screenshots/creative-studio-theme.png` (Creative Studio Theme & Decor tab)
-- [ ] `docs/screenshots/creative-studio-canvas.png` (Creative Studio Invitation/Poster Canva-style editor)
-- [ ] `docs/screenshots/showcase-support.png` (Showcase & Support `/community` page)
