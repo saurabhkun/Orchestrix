@@ -49,7 +49,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
         {toasts.map((toast) => {
           const styleMap = {
             success: 'bg-[#A8D5A2] text-[#1F1A17]',
-            error: 'bg-[#FDE6E2] text-[#1F1A17] border-l-[6px] border-l-[#D93A2B]',
+            error: 'bg-[#FDE6E2] text-[#1F1A17]',
             info: 'bg-[#B8A1FF] text-[#1F1A17]',
           } as const;
           const Icon =

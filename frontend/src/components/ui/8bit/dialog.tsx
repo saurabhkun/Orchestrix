@@ -112,7 +112,7 @@ export function ConfirmDialog({
         {error && (
           <div
             role="alert"
-            className="p-3 border-2 border-[#1F1A17] border-l-[6px] border-l-[#D93A2B] bg-[#FDE6E2] text-xs font-semibold text-[#1F1A17]"
+            className="p-3 border-2 border-[#1F1A17] bg-[#FDE6E2] text-xs font-semibold text-[#1F1A17]"
           >
             {error}
           </div>

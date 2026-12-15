@@ -58,7 +58,9 @@ function AppLayout() {
         <Topbar onOpenMobileNav={() => setMobileNavOpen(true)} />
 
         <main className="flex-1 overflow-y-auto">
-          <Outlet />
+          <div className="w-full max-w-[1600px] mx-auto">
+            <Outlet />
+          </div>
         </main>
       </div>
     </div>

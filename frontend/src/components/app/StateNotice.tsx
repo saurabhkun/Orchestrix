@@ -50,7 +50,7 @@ export function ErrorState({ message, onRetry }: ErrorStateProps) {
   return (
     <div
       role="alert"
-      className="border-2 border-[#1F1A17] border-l-[6px] border-l-[#D93A2B] bg-[#FDE6E2] p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+      className="border-2 border-[#1F1A17] bg-[#FDE6E2] p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
     >
       <div className="flex items-start gap-2.5">
         <AlertTriangle size={18} className="text-[#D93A2B] shrink-0 mt-0.5" aria-hidden="true" />

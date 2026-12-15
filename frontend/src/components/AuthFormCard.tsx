@@ -1,6 +1,11 @@
 import { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { Mail, Lock, User as UserIcon, Sparkles, AlertCircle, ArrowRight, ArrowLeft } from 'lucide-react';
+import { AlertTriangle, Eye, EyeOff } from 'lucide-react';
+import { Button } from '@/components/ui/8bit/button';
+import { Card } from '@/components/ui/8bit/card';
+import { Input } from '@/components/ui/8bit/input';
+import { SHARED_CONTAINER_CLASS } from '../data/landingContent';
+import { PixelBrandMark } from './landing/PixelIcons';
 import { useAuth } from '../context/AuthContext';
 
 interface AuthFormCardProps {
@@ -20,28 +25,38 @@ export default function AuthFormCard({ mode }: AuthFormCardProps) {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
-    setLoading(true);
 
+    if (mode === 'register' && !name.trim()) {
+      setError('Full name is required.');
+      return;
+    }
+    if (!email.trim() || !email.includes('@')) {
+      setError('Enter a valid email address.');
+      return;
+    }
+    if (password.length < 6) {
+      setError('Password must be at least 6 characters.');
+      return;
+    }
+
+    setLoading(true);
     try {
       if (mode === 'login') {
-        await login(email, password);
+        await login(email.trim(), password);
       } else {
-        if (!name.trim()) {
-          setError('Name is required');
-          setLoading(false);
-          return;
-        }
-        await register(email, password, name);
+        await register(email.trim(), password, name.trim());
       }
       navigate(redirectTarget, { replace: true });
     } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : 'Authentication failed. Please check your credentials.';
+      const message =
+        err instanceof Error ? err.message : 'Authentication failed. Check your credentials.';
       setError(message);
     } finally {
       setLoading(false);
@@ -49,176 +64,203 @@ export default function AuthFormCard({ mode }: AuthFormCardProps) {
   };
 
   return (
-    <div className="min-h-screen bg-[#FAF9F5] text-[#17252B] flex flex-col justify-between p-6 sm:p-10">
-      <div className="max-w-7xl w-full mx-auto flex items-center justify-between">
-        <Link to="/" className="flex items-center gap-3 group select-none">
-          <div className="relative w-8 h-8 flex items-center justify-center shrink-0">
-            <div className="absolute left-0 top-0 w-5 h-7 bg-[#164B3D] rounded-[50%_50%_50%_50%/70%_70%_30%_30%] -rotate-12 transition-transform group-hover:scale-105" />
-            <div className="absolute right-0 bottom-0 w-4 h-6 bg-[#52B9A3] rounded-[50%_50%_50%_50%/30%_30%_70%_70%] opacity-90 transition-transform group-hover:scale-105" />
-          </div>
-          <div className="flex flex-col">
-            <span className="text-xl font-bold tracking-tight text-[#17252B] leading-none">
-              Orchestrix AI
+    <div className="retro-theme min-h-screen bg-[#F3E9D7] text-[#1F1A17] flex flex-col justify-between">
+      {/* Top Navigation Strip */}
+      <header className="border-b-2 border-[#1F1A17] bg-[#F3E9D7]">
+        <div className={`${SHARED_CONTAINER_CLASS} h-16 flex items-center justify-between gap-4`}>
+          <Link to="/" className="flex items-center gap-2.5 select-none">
+            <PixelBrandMark />
+            <span className="font-pixel text-[20px] font-bold text-[#1F1A17] leading-none">
+              Orchestrix
             </span>
-            <span className="text-[10px] text-[#66717A] font-medium tracking-wide mt-1">
-              Three Agents. One Flawless Event.
-            </span>
-          </div>
-        </Link>
+          </Link>
 
-        <Link
-          to="/"
-          className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#66717A] hover:text-[#164B3D] transition-colors"
-        >
-          <ArrowLeft size={14} />
-          <span>Back to Home</span>
-        </Link>
-      </div>
+          <Link
+            to="/"
+            className="font-retro-body text-sm font-bold text-[#1F1A17] underline underline-offset-4 hover:text-[#D93A2B]"
+          >
+            Back to home
+          </Link>
+        </div>
+      </header>
 
-      <div className="w-full max-w-md mx-auto my-8">
-        <div className="bg-white rounded-3xl p-6 sm:p-8 shadow-xl border border-[#E2E6DC]">
-          <div className="w-12 h-12 rounded-2xl bg-[#E8F5F1] text-[#164B3D] flex items-center justify-center mb-4">
-            <Sparkles size={22} />
-          </div>
-
-          <h1 className="font-serif-hero text-2xl sm:text-3xl font-bold text-[#17252B] tracking-tight">
-            {mode === 'login' ? 'Welcome back' : 'Create your account'}
-          </h1>
-          <p className="text-xs text-[#66717A] mt-1.5 leading-relaxed">
-            {mode === 'login'
-              ? 'Sign in to access your events, deterministic budgets, and three-agent workspace.'
-              : 'Start planning intelligent, constraint-verified celebrations with Orchestrix AI.'}
-          </p>
-
-          <div className="flex bg-[#F0F2EC] p-1 rounded-xl mt-5 mb-5 border border-[#E2E6DC]">
-            <Link
-              to="/login"
-              state={location.state}
-              className={`flex-1 py-1.5 text-center text-xs font-bold rounded-lg transition-all ${
-                mode === 'login'
-                  ? 'bg-white text-[#164B3D] shadow-xs'
-                  : 'text-[#66717A] hover:text-[#17252B]'
-              }`}
-            >
-              Sign In
-            </Link>
-            <Link
-              to="/signup"
-              state={location.state}
-              className={`flex-1 py-1.5 text-center text-xs font-bold rounded-lg transition-all ${
-                mode === 'register'
-                  ? 'bg-white text-[#164B3D] shadow-xs'
-                  : 'text-[#66717A] hover:text-[#17252B]'
-              }`}
-            >
-              Create Account
-            </Link>
-          </div>
-
-          {error && (
-            <div role="alert" className="mb-4 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-center gap-2">
-              <AlertCircle size={14} className="shrink-0" />
-              <span>{error}</span>
+      {/* Main Split Content */}
+      <main className={`${SHARED_CONTAINER_CLASS} flex-1 flex items-center py-10 sm:py-14`}>
+        <div className="w-full grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
+          {/* Left: Headline & Clear Explanation */}
+          <div className="lg:col-span-6 space-y-4 max-w-[540px]">
+            <h1 className="font-pixel text-[34px] sm:text-[46px] lg:text-[52px] font-bold text-[#1F1A17] leading-[1.06]">
+              {mode === 'login' ? 'Sign in to your event workspace.' : 'Create an account to start planning.'}
+            </h1>
+            <p className="font-retro-body text-base text-[#4D433C] leading-relaxed">
+              {mode === 'login'
+                ? 'Open saved event baselines, review budget categories and vendor statuses, or run constraint checks on schedule changes.'
+                : 'Build your event manually or generate an initial plan with Mastermind, Workhorse and Devil\'s Advocate, backed by deterministic budget checks.'}
+            </p>
+            <div className="pt-2 border-t-2 border-[#1F1A17]/20 font-retro-mono text-xs text-[#4D433C] space-y-1">
+              <p>Saved baselines keep budgets, task dependencies and vendor quotes in one place.</p>
             </div>
-          )}
+          </div>
 
-          <form onSubmit={handleSubmit} className="space-y-3.5">
-            {mode === 'register' && (
-              <div>
-                <label className="block text-[11px] font-bold text-[#17252B] uppercase tracking-wider mb-1">
-                  Full Name
-                </label>
-                <div className="relative">
-                  <UserIcon size={14} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" />
-                  <input
-                    type="text"
+          {/* Right: Form Card */}
+          <div className="lg:col-span-6 w-full max-w-md lg:ml-auto">
+            <Card className="bg-[#FBF5E9] p-6 sm:p-8 shadow-[6px_6px_0_0_#1F1A17] space-y-5">
+              {/* Mode Switcher */}
+              <div className="grid grid-cols-2 gap-1.5 p-1 bg-[#F3E9D7] border-2 border-[#1F1A17]">
+                <Link
+                  to="/login"
+                  state={location.state}
+                  className={`py-2 text-center font-retro-mono text-xs font-bold uppercase transition-colors ${
+                    mode === 'login'
+                      ? 'bg-[#FF6B35] text-[#1F1A17] border-2 border-[#1F1A17]'
+                      : 'text-[#4D433C] hover:text-[#1F1A17] border-2 border-transparent'
+                  }`}
+                >
+                  Sign In
+                </Link>
+                <Link
+                  to="/signup"
+                  state={location.state}
+                  className={`py-2 text-center font-retro-mono text-xs font-bold uppercase transition-colors ${
+                    mode === 'register'
+                      ? 'bg-[#B8A1FF] text-[#1F1A17] border-2 border-[#1F1A17]'
+                      : 'text-[#4D433C] hover:text-[#1F1A17] border-2 border-transparent'
+                  }`}
+                >
+                  Create Account
+                </Link>
+              </div>
+
+              {error && (
+                <div
+                  role="alert"
+                  className="p-3 border-2 border-[#1F1A17] bg-[#FDE6E2] text-[#1F1A17] text-xs font-semibold flex items-start gap-2"
+                >
+                  <AlertTriangle size={15} className="text-[#D93A2B] shrink-0 mt-0.5" aria-hidden="true" />
+                  <span>{error}</span>
+                </div>
+              )}
+
+              <form onSubmit={handleSubmit} noValidate className="space-y-4">
+                {mode === 'register' && (
+                  <div className="space-y-1.5">
+                    <label
+                      htmlFor="auth-name"
+                      className="block font-retro-mono text-xs font-bold uppercase text-[#1F1A17]"
+                    >
+                      Full name
+                    </label>
+                    <Input
+                      id="auth-name"
+                      type="text"
+                      required
+                      autoComplete="name"
+                      placeholder="Alex Morgan"
+                      value={name}
+                      onChange={(e) => setName(e.target.value)}
+                    />
+                  </div>
+                )}
+
+                <div className="space-y-1.5">
+                  <label
+                    htmlFor="auth-email"
+                    className="block font-retro-mono text-xs font-bold uppercase text-[#1F1A17]"
+                  >
+                    Email address
+                  </label>
+                  <Input
+                    id="auth-email"
+                    type="email"
                     required
-                    placeholder="e.g. Alex Morgan"
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    className="w-full pl-9 pr-3.5 py-2.5 rounded-xl border border-[#E2E6DC] text-xs focus:outline-none focus:border-[#52B9A3] focus:ring-1 focus:ring-[#52B9A3]/30"
+                    autoComplete="email"
+                    placeholder="you@example.com"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
                   />
                 </div>
-              </div>
-            )}
 
-            <div>
-              <label className="block text-[11px] font-bold text-[#17252B] uppercase tracking-wider mb-1">
-                Email Address
-              </label>
-              <div className="relative">
-                <Mail size={14} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" />
-                <input
-                  type="email"
-                  required
-                  placeholder="you@example.com"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  className="w-full pl-9 pr-3.5 py-2.5 rounded-xl border border-[#E2E6DC] text-xs focus:outline-none focus:border-[#52B9A3] focus:ring-1 focus:ring-[#52B9A3]/30"
-                />
-              </div>
-            </div>
+                <div className="space-y-1.5">
+                  <label
+                    htmlFor="auth-password"
+                    className="block font-retro-mono text-xs font-bold uppercase text-[#1F1A17]"
+                  >
+                    Password
+                  </label>
+                  <div className="relative">
+                    <Input
+                      id="auth-password"
+                      type={showPassword ? 'text' : 'password'}
+                      required
+                      minLength={6}
+                      autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
+                      placeholder="Minimum 6 characters"
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      className="pr-11"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword((prev) => !prev)}
+                      aria-label={showPassword ? 'Hide password' : 'Show password'}
+                      className="absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 flex items-center justify-center text-[#1F1A17] hover:bg-[#EADEC9] cursor-pointer"
+                    >
+                      {showPassword ? <EyeOff size={16} aria-hidden="true" /> : <Eye size={16} aria-hidden="true" />}
+                    </button>
+                  </div>
+                </div>
 
-            <div>
-              <label className="block text-[11px] font-bold text-[#17252B] uppercase tracking-wider mb-1">
-                Password
-              </label>
-              <div className="relative">
-                <Lock size={14} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" />
-                <input
-                  type="password"
-                  required
-                  minLength={6}
-                  placeholder="••••••••"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  className="w-full pl-9 pr-3.5 py-2.5 rounded-xl border border-[#E2E6DC] text-xs focus:outline-none focus:border-[#52B9A3] focus:ring-1 focus:ring-[#52B9A3]/30"
-                />
-              </div>
-            </div>
+                <Button
+                  type="submit"
+                  variant="default"
+                  size="lg"
+                  disabled={loading}
+                  className="w-full"
+                >
+                  {loading
+                    ? 'Submitting...'
+                    : mode === 'login'
+                      ? 'Sign In'
+                      : 'Create Account'}
+                </Button>
+              </form>
 
-            <button
-              type="submit"
-              disabled={loading}
-              className="w-full mt-2 py-3 bg-[#164B3D] hover:bg-[#103D32] text-white rounded-xl text-xs font-bold transition-all shadow-xs flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
-            >
-              {loading ? (
-                <>
-                  <div className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                  <span>Processing...</span>
-                </>
-              ) : (
-                <>
-                  <span>{mode === 'login' ? 'Sign In' : 'Create Account'}</span>
-                  <ArrowRight size={14} />
-                </>
-              )}
-            </button>
-          </form>
-
-          <p className="text-[11px] text-[#66717A] text-center mt-5">
-            {mode === 'login' ? (
-              <>
-                Don&apos;t have an account yet?{' '}
-                <Link to="/signup" state={location.state} className="text-[#164B3D] font-bold hover:underline">
-                  Sign up
-                </Link>
-              </>
-            ) : (
-              <>
-                Already have an account?{' '}
-                <Link to="/login" state={location.state} className="text-[#164B3D] font-bold hover:underline">
-                  Sign in
-                </Link>
-              </>
-            )}
-          </p>
+              <p className="font-retro-body text-xs text-[#4D433C] text-center pt-1">
+                {mode === 'login' ? (
+                  <>
+                    Need an account?{' '}
+                    <Link
+                      to="/signup"
+                      state={location.state}
+                      className="font-bold text-[#1F1A17] underline underline-offset-4 hover:text-[#D93A2B]"
+                    >
+                      Create one
+                    </Link>
+                  </>
+                ) : (
+                  <>
+                    Already registered?{' '}
+                    <Link
+                      to="/login"
+                      state={location.state}
+                      className="font-bold text-[#1F1A17] underline underline-offset-4 hover:text-[#D93A2B]"
+                    >
+                      Sign in
+                    </Link>
+                  </>
+                )}
+              </p>
+            </Card>
+          </div>
         </div>
-      </div>
+      </main>
 
-      <p className="text-center text-xs text-[#66717A]">
-        Orchestrix AI — Three Agents. One Flawless Event.
-      </p>
+      {/* Footer Strip */}
+      <footer className="border-t-2 border-[#1F1A17] bg-[#F3E9D7] py-4">
+        <div className={`${SHARED_CONTAINER_CLASS} font-retro-mono text-xs text-[#4D433C]`}>
+          Orchestrix AI event planning workspace
+        </div>
+      </footer>
     </div>
   );
 }

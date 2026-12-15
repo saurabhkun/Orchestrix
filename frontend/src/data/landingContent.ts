@@ -34,7 +34,8 @@ export interface LevelMapStep {
   badgeColor: string;
 }
 
-export const SHARED_CONTAINER_CLASS = 'w-full max-w-[1440px] mx-auto px-5 sm:px-8 lg:px-12';
+export const SHARED_CONTAINER_CLASS = 'w-full max-w-[1720px] mx-auto px-5 sm:px-6';
+export const APP_CONTAINER_CLASS = 'w-full max-w-[1600px] mx-auto px-5 sm:px-6 py-6 sm:py-8';
 
 export const ORCHESTRIX_BRAND = {
   name: 'Orchestrix',
