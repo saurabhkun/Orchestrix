@@ -309,3 +309,25 @@ class TestCrossUserDataIsolation:
         # Check direct get
         get_resp = client.get("/api/v1/events/legacy-null-event", headers={"Authorization": f"Bearer {token}"})
         assert get_resp.status_code == 404
+
+    def test_demo_evaluator_login_and_manual_credentials(self, client):
+        """Both one-click demo-login and manual evaluator credentials authenticate cleanly."""
+        demo_resp = client.post("/api/v1/auth/demo-login")
+        assert demo_resp.status_code == 200
+        demo_data = demo_resp.json()
+        assert demo_data["user"]["email"] == "evaluator@orchestrix.ai"
+        assert demo_data["access_token"]
+
+        me_resp = client.get(
+            "/api/v1/auth/me",
+            headers={"Authorization": f"Bearer {demo_data['access_token']}"},
+        )
+        assert me_resp.status_code == 200
+        assert me_resp.json()["email"] == "evaluator@orchestrix.ai"
+
+        manual_resp = client.post(
+            "/api/v1/auth/login",
+            json={"email": "evaluator@orchestrix.ai", "password": "OrchestrixDemo@2026"},
+        )
+        assert manual_resp.status_code == 200
+        assert manual_resp.json()["user"]["email"] == "evaluator@orchestrix.ai"

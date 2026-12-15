@@ -44,6 +44,25 @@ RESET_RATE_LIMIT_WINDOW_SECONDS = 300.0
 GENERIC_FORGOT_PASSWORD_MESSAGE = (
     "If an account exists for that email address, a password reset link has been sent."
 )
+DEMO_EVALUATOR_EMAIL = "evaluator@orchestrix.ai"
+DEMO_EVALUATOR_PASSWORD = "OrchestrixDemo@2026"
+DEMO_EVALUATOR_NAME = "Hackathon Evaluator"
+
+
+def ensure_demo_evaluator_user(db: Session) -> User:
+    """Create or return the shared evaluator account for one-click demo access."""
+    user = db.query(User).filter(func.lower(User.email) == DEMO_EVALUATOR_EMAIL).first()
+    if user:
+        return user
+    user = User(
+        email=DEMO_EVALUATOR_EMAIL,
+        name=DEMO_EVALUATOR_NAME,
+        hashed_password=hash_password(DEMO_EVALUATOR_PASSWORD),
+    )
+    db.add(user)
+    db.commit()
+    db.refresh(user)
+    return user
 
 
 class _EmailRateLimiter:
@@ -131,6 +150,8 @@ def login(data: UserLogin, response: Response, db: Session = Depends(get_db)):
     """Authenticate existing user credentials."""
     clean_email = data.email.strip().lower()
     user = db.query(User).filter(func.lower(User.email) == clean_email).first()
+    if not user and clean_email == DEMO_EVALUATOR_EMAIL and data.password == DEMO_EVALUATOR_PASSWORD:
+        user = ensure_demo_evaluator_user(db)
     if not user or not verify_password(data.password, user.hashed_password):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -138,6 +159,20 @@ def login(data: UserLogin, response: Response, db: Session = Depends(get_db)):
             headers={"WWW-Authenticate": "Bearer"},
         )
 
+    access_token = create_access_token(data={"sub": user.id, "email": user.email})
+    set_auth_cookie(response, access_token)
+
+    return Token(
+        access_token=access_token,
+        token_type="bearer",
+        user=_to_user_response(user),
+    )
+
+
+@router.post("/demo-login", response_model=Token)
+def demo_login(response: Response, db: Session = Depends(get_db)):
+    """One-click sign-in for hackathon evaluators using the shared demo account."""
+    user = ensure_demo_evaluator_user(db)
     access_token = create_access_token(data={"sub": user.id, "email": user.email})
     set_auth_cookie(response, access_token)
 

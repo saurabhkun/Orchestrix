@@ -13,7 +13,7 @@ interface AuthFormCardProps {
 }
 
 export default function AuthFormCard({ mode }: AuthFormCardProps) {
-  const { login, register } = useAuth();
+  const { login, demoLogin, register } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -62,6 +62,24 @@ export default function AuthFormCard({ mode }: AuthFormCardProps) {
     } catch (err: unknown) {
       const message =
         err instanceof Error ? err.message : 'Authentication failed. Check your credentials.';
+      setError(message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleDemoLogin = async () => {
+    if (loading) return;
+    setError(null);
+    setEmail('evaluator@orchestrix.ai');
+    setPassword('OrchestrixDemo@2026');
+    setLoading(true);
+    try {
+      await demoLogin();
+      navigate(redirectTarget, { replace: true });
+    } catch (err: unknown) {
+      const message =
+        err instanceof Error ? err.message : 'Quick evaluator login failed. Try again.';
       setError(message);
     } finally {
       setLoading(false);
@@ -259,6 +277,33 @@ export default function AuthFormCard({ mode }: AuthFormCardProps) {
                       : 'Create Account'}
                 </Button>
               </form>
+
+              {mode === 'login' && (
+                <div className="p-3.5 border-2 border-[#1F1A17] bg-[#F3E9D7] space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-retro-mono text-[11px] font-bold uppercase text-[#1F1A17]">
+                      Evaluator Quick Access
+                    </span>
+                    <span className="font-retro-mono text-[10px] font-bold px-1.5 py-0.5 border border-[#1F1A17] bg-[#A8D5A2] text-[#1F1A17]">
+                      1-Click
+                    </span>
+                  </div>
+                  <div className="font-retro-mono text-[11px] text-[#4D433C] space-y-0.5 break-all">
+                    <div>ID: <span className="font-bold text-[#1F1A17]">evaluator@orchestrix.ai</span></div>
+                    <div>Pass: <span className="font-bold text-[#1F1A17]">OrchestrixDemo@2026</span></div>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    disabled={loading}
+                    onClick={handleDemoLogin}
+                    className="w-full"
+                  >
+                    {loading ? 'Signing in...' : 'Quick Evaluator Login'}
+                  </Button>
+                </div>
+              )}
 
               <p className="font-retro-body text-xs text-[#4D433C] text-center pt-1">
                 {mode === 'login' ? (

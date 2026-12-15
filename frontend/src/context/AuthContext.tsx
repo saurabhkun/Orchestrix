@@ -15,6 +15,7 @@ interface AuthContextType {
   isAuthenticated: boolean;
   loading: boolean;
   login: (email: string, password: string) => Promise<void>;
+  demoLogin: () => Promise<void>;
   register: (email: string, password: string, name: string) => Promise<void>;
   logout: () => Promise<void>;
   showAuthModal: boolean;
@@ -29,6 +30,7 @@ const AuthContext = createContext<AuthContextType>({
   isAuthenticated: false,
   loading: true,
   login: async () => {},
+  demoLogin: async () => {},
   register: async () => {},
   logout: async () => {},
   showAuthModal: false,
@@ -92,6 +94,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setShowAuthModal(false);
   };
 
+  const demoLogin = async () => {
+    const res = await api.demoLogin();
+    if (res.access_token) {
+      setAuthToken(res.access_token);
+    }
+    setUser(res.user);
+    setShowAuthModal(false);
+  };
+
   const register = async (email: string, password: string, name: string) => {
     const res = await api.register({ email, password, name });
     if (res.access_token) {
@@ -119,6 +130,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         isAuthenticated: !!user,
         loading,
         login,
+        demoLogin,
         register,
         logout,
         showAuthModal,
