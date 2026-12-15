@@ -1,5 +1,5 @@
 """Vendor SQLAlchemy model."""
-from sqlalchemy import Column, String, Float, Boolean, ForeignKey, DateTime, Text, Enum
+from sqlalchemy import Column, String, Float, ForeignKey, DateTime, Text, Enum, UniqueConstraint
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
 import enum
@@ -19,9 +19,14 @@ class BookingStatus(str, enum.Enum):
 
 class Vendor(Base):
     __tablename__ = "vendors"
+    __table_args__ = (
+        UniqueConstraint("event_id", "google_place_id", name="uq_vendors_event_place_id"),
+    )
 
     id = Column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
-    event_id = Column(String, ForeignKey("events.id", ondelete="CASCADE"), nullable=False)
+    event_id = Column(String, ForeignKey("events.id", ondelete="CASCADE"), nullable=False, index=True)
+    user_id = Column(String, ForeignKey("users.id", ondelete="CASCADE"), nullable=True, index=True)
+    google_place_id = Column(String(255), nullable=True, index=True)
     category = Column(String(255), nullable=False)
     vendor_name = Column(String(255), nullable=True)
     contact_name = Column(String(255), nullable=True)
@@ -35,3 +40,4 @@ class Vendor(Base):
     updated_at = Column(DateTime(timezone=True), onupdate=func.now())
 
     event = relationship("Event", back_populates="vendors")
+    user = relationship("User")

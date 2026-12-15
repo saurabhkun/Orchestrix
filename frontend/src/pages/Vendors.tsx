@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Pencil, Plus, Trash2 } from 'lucide-react';
+import { ExternalLink, MapPin, Pencil, Plus, Search, Trash2 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import api from '../api/client';
+import type { GooglePlaceResult, VendorItem } from '../api/types';
 import { Badge } from '@/components/ui/8bit/badge';
 import { Button } from '@/components/ui/8bit/button';
 import { Card } from '@/components/ui/8bit/card';
@@ -23,18 +24,19 @@ import { useToast } from '@/components/app/ToastContext';
 import { APP_CONTAINER_CLASS } from '../data/landingContent';
 import { formatINR } from '../utils/format';
 
-interface VendorRow {
-  id: string;
-  category: string;
-  vendor_name?: string | null;
-  contact_name?: string | null;
-  contact_phone?: string | null;
-  contact_email?: string | null;
-  estimated_cost?: number | null;
-  actual_cost?: number | null;
-  booking_status: string;
-  notes?: string | null;
-}
+type VendorRow = VendorItem;
+
+const DISCOVERY_CATEGORY_OPTIONS = [
+  { value: '', label: 'All categories' },
+  { value: 'Catering', label: 'Catering' },
+  { value: 'Venue', label: 'Venue' },
+  { value: 'Photography', label: 'Photography' },
+  { value: 'Florist', label: 'Florist' },
+  { value: 'Sound & AV', label: 'Sound & AV' },
+  { value: 'Decor', label: 'Decor' },
+  { value: 'Entertainment', label: 'Entertainment' },
+  { value: 'Transport', label: 'Transport' },
+];
 
 const BOOKING_STATUS_OPTIONS = [
   { value: 'not_contacted', label: 'Not contacted' },
@@ -52,8 +54,15 @@ function statusBadgeVariant(status: string): 'success' | 'default' | 'destructiv
   return 'outline';
 }
 
+function getVendorDisplayName(vendor: VendorRow): string {
+  if (vendor.google_place_id) {
+    return vendor.place_details?.business_name || 'Google business unavailable';
+  }
+  return vendor.vendor_name || 'Vendor unassigned';
+}
+
 export default function Vendors() {
-  const { activeEvent, activeEventId, refreshActiveEvent } = useApp();
+  const { activeEvent, activeEventId, events, setActiveEventId, refreshActiveEvent } = useApp();
   const { showToast } = useToast();
   const navigate = useNavigate();
 
@@ -61,6 +70,29 @@ export default function Vendors() {
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+
+  // Google Maps Vendor Discovery state
+  const [searchQuery, setSearchQuery] = useState('');
+  const [searchCategory, setSearchCategory] = useState('');
+  const [searchLocation, setSearchLocation] = useState('');
+  const [locationEdited, setLocationEdited] = useState(false);
+  const [targetEventId, setTargetEventId] = useState('');
+  const [searching, setSearching] = useState(false);
+  const [searchError, setSearchError] = useState<string | null>(null);
+  const [hasSearched, setHasSearched] = useState(false);
+  const [lastSearchedLabel, setLastSearchedLabel] = useState('');
+  const [searchResults, setSearchResults] = useState<GooglePlaceResult[]>([]);
+  const [targetEventPlaceIds, setTargetEventPlaceIds] = useState<Set<string>>(new Set());
+
+  // Assign discovered Google business dialog state
+  const [assignPlace, setAssignPlace] = useState<GooglePlaceResult | null>(null);
+  const [assignEventId, setAssignEventId] = useState('');
+  const [assignCategory, setAssignCategory] = useState('');
+  const [assignCost, setAssignCost] = useState('');
+  const [assignStatus, setAssignStatus] = useState('not_contacted');
+  const [assignNotes, setAssignNotes] = useState('');
+  const [assignError, setAssignError] = useState<string | null>(null);
+  const [assigning, setAssigning] = useState(false);
 
   // Add / Edit Dialog state
   const [showFormDialog, setShowFormDialog] = useState(false);
@@ -82,6 +114,54 @@ export default function Vendors() {
   const [deleting, setDeleting] = useState(false);
 
   const mutatingRef = useRef(false);
+  const searchingRef = useRef(false);
+
+  useEffect(() => {
+    if (activeEventId && !targetEventId) {
+      setTargetEventId(activeEventId);
+    }
+  }, [activeEventId, targetEventId]);
+
+  const selectedSearchEvent = useMemo(
+    () => events.find((ev) => ev.id === (targetEventId || activeEventId)) || activeEvent,
+    [events, targetEventId, activeEventId, activeEvent]
+  );
+
+  useEffect(() => {
+    if (!locationEdited) {
+      setSearchLocation(selectedSearchEvent?.location || '');
+    }
+  }, [selectedSearchEvent?.location, locationEdited]);
+
+  useEffect(() => {
+    const resolvedId = targetEventId || activeEventId;
+    if (!resolvedId || resolvedId === activeEventId) {
+      const next = new Set<string>();
+      vendors.forEach((v) => {
+        if (v.google_place_id) next.add(v.google_place_id);
+      });
+      setTargetEventPlaceIds(next);
+      return;
+    }
+
+    let cancelled = false;
+    api
+      .listVendors(resolvedId)
+      .then((rows) => {
+        if (cancelled) return;
+        const next = new Set<string>();
+        (Array.isArray(rows) ? rows : []).forEach((v) => {
+          if (v.google_place_id) next.add(v.google_place_id);
+        });
+        setTargetEventPlaceIds(next);
+      })
+      .catch(() => {
+        if (!cancelled) setTargetEventPlaceIds(new Set());
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [targetEventId, activeEventId, vendors]);
 
   const loadVendors = useCallback(async () => {
     if (!activeEventId) return;
@@ -165,17 +245,26 @@ export default function Vendors() {
     mutatingRef.current = true;
     setSaving(true);
     try {
-      const payload = {
-        category: category.trim(),
-        vendor_name: vendorName.trim() || undefined,
-        contact_name: contactName.trim() || undefined,
-        contact_phone: contactPhone.trim() || undefined,
-        contact_email: contactEmail.trim() || undefined,
-        estimated_cost: est,
-        actual_cost: act,
-        booking_status: bookingStatus,
-        notes: notes.trim() || undefined,
-      };
+      const isGoogleVendor = Boolean(editingVendor?.google_place_id);
+      const payload: Record<string, unknown> = isGoogleVendor
+        ? {
+            category: category.trim(),
+            estimated_cost: est,
+            actual_cost: act,
+            booking_status: bookingStatus,
+            notes: notes.trim() || undefined,
+          }
+        : {
+            category: category.trim(),
+            vendor_name: vendorName.trim() || undefined,
+            contact_name: contactName.trim() || undefined,
+            contact_phone: contactPhone.trim() || undefined,
+            contact_email: contactEmail.trim() || undefined,
+            estimated_cost: est,
+            actual_cost: act,
+            booking_status: bookingStatus,
+            notes: notes.trim() || undefined,
+          };
 
       if (editingVendor) {
         await api.updateVendor(activeEventId, editingVendor.id, payload);
@@ -194,6 +283,97 @@ export default function Vendors() {
     } finally {
       mutatingRef.current = false;
       setSaving(false);
+    }
+  };
+
+  const runGoogleSearch = async () => {
+    if (searchingRef.current) return;
+    const trimmedQuery = searchQuery.trim();
+    const trimmedLocation = searchLocation.trim();
+    if (!trimmedQuery && !searchCategory) {
+      setSearchError('Enter a search term or pick a vendor category.');
+      return;
+    }
+
+    searchingRef.current = true;
+    setSearching(true);
+    setSearchError(null);
+    try {
+      const res = await api.searchGoogleVendors({
+        query: trimmedQuery || `${searchCategory} vendors`,
+        location: trimmedLocation || undefined,
+        category: searchCategory || undefined,
+        limit: 10,
+      });
+      setHasSearched(true);
+      setLastSearchedLabel(res.query);
+      setSearchResults(Array.isArray(res.results) ? res.results : []);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Vendor search failed.';
+      setSearchError(msg);
+    } finally {
+      searchingRef.current = false;
+      setSearching(false);
+    }
+  };
+
+  const handleSearchSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await runGoogleSearch();
+  };
+
+  const openAssignDialog = (place: GooglePlaceResult) => {
+    const resolvedEventId = targetEventId || activeEventId || events[0]?.id || '';
+    setAssignPlace(place);
+    setAssignEventId(resolvedEventId);
+    setAssignCategory(searchCategory || place.category || 'Vendor');
+    setAssignCost('');
+    setAssignStatus('not_contacted');
+    setAssignNotes('');
+    setAssignError(null);
+  };
+
+  const handleAssignSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!assignPlace || !assignEventId || mutatingRef.current) return;
+    if (!assignCategory.trim()) {
+      setAssignError('Enter a service category.');
+      return;
+    }
+
+    const est = assignCost === '' ? undefined : Number(assignCost);
+    if (est !== undefined && (!Number.isFinite(est) || est < 0)) {
+      setAssignError('Quoted price must be zero or greater.');
+      return;
+    }
+
+    setAssignError(null);
+    mutatingRef.current = true;
+    setAssigning(true);
+    try {
+      await api.createVendor(assignEventId, {
+        google_place_id: assignPlace.place_id,
+        category: assignCategory.trim(),
+        estimated_cost: est,
+        booking_status: assignStatus,
+        notes: assignNotes.trim() || undefined,
+      });
+      setTargetEventPlaceIds((prev) => new Set(prev).add(assignPlace.place_id));
+      setAssignPlace(null);
+      showToast(`Added ${assignPlace.business_name} to event.`, 'success');
+
+      if (assignEventId !== activeEventId) {
+        setActiveEventId(assignEventId);
+      } else {
+        await loadVendors();
+      }
+      refreshActiveEvent();
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Failed to link vendor to event.';
+      setAssignError(msg);
+    } finally {
+      mutatingRef.current = false;
+      setAssigning(false);
     }
   };
 
@@ -321,6 +501,214 @@ export default function Vendors() {
             </div>
           </Card>
 
+          {/* Google Maps Vendor Discovery */}
+          <Card className="p-5 space-y-4">
+            <div className="flex flex-wrap items-baseline justify-between gap-2 pb-3 border-b-2 border-[#1F1A17]">
+              <div>
+                <h2 className="font-pixel text-[22px] font-bold text-[#1F1A17] leading-none">
+                  Find real vendors on Google Maps
+                </h2>
+                <p className="font-retro-body text-xs text-[#4D433C] mt-1">
+                  Search live businesses near your event location and attach selected places to an event.
+                </p>
+              </div>
+              <span className="font-retro-mono text-[11px] font-bold uppercase text-[#4D433C]">
+                Powered by Google
+              </span>
+            </div>
+
+            <form noValidate onSubmit={handleSearchSubmit} className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
+              <div className="md:col-span-4 space-y-1">
+                <label
+                  htmlFor="vendor-search-query"
+                  className="block font-retro-mono text-[11px] font-bold uppercase text-[#1F1A17]"
+                >
+                  Search query
+                </label>
+                <Input
+                  id="vendor-search-query"
+                  type="text"
+                  placeholder="Wedding photographers, banquet hall, caterers..."
+                  value={searchQuery}
+                  disabled={searching}
+                  onChange={(e) => {
+                    setSearchQuery(e.target.value);
+                    setSearchError(null);
+                  }}
+                />
+              </div>
+
+              <div className="md:col-span-2 space-y-1">
+                <label
+                  htmlFor="vendor-search-category"
+                  className="block font-retro-mono text-[11px] font-bold uppercase text-[#1F1A17]"
+                >
+                  Category
+                </label>
+                <Select
+                  id="vendor-search-category"
+                  value={searchCategory}
+                  disabled={searching}
+                  onChange={(e) => {
+                    setSearchCategory(e.target.value);
+                    setSearchError(null);
+                  }}
+                >
+                  {DISCOVERY_CATEGORY_OPTIONS.map((opt) => (
+                    <option key={opt.value || 'all'} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+
+              <div className="md:col-span-2 space-y-1">
+                <label
+                  htmlFor="vendor-search-event"
+                  className="block font-retro-mono text-[11px] font-bold uppercase text-[#1F1A17]"
+                >
+                  Target event
+                </label>
+                <Select
+                  id="vendor-search-event"
+                  value={targetEventId || activeEventId || ''}
+                  disabled={searching || events.length === 0}
+                  onChange={(e) => {
+                    setTargetEventId(e.target.value);
+                    setLocationEdited(false);
+                  }}
+                >
+                  {events.map((ev) => (
+                    <option key={ev.id} value={ev.id}>
+                      {ev.name}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+
+              <div className="md:col-span-2 space-y-1">
+                <label
+                  htmlFor="vendor-search-location"
+                  className="block font-retro-mono text-[11px] font-bold uppercase text-[#1F1A17]"
+                >
+                  Location
+                </label>
+                <Input
+                  id="vendor-search-location"
+                  type="text"
+                  placeholder="City or venue area"
+                  value={searchLocation}
+                  disabled={searching}
+                  onChange={(e) => {
+                    setSearchLocation(e.target.value);
+                    setLocationEdited(true);
+                  }}
+                />
+              </div>
+
+              <div className="md:col-span-2">
+                <Button type="submit" disabled={searching} className="w-full justify-center">
+                  <Search size={14} aria-hidden="true" />
+                  {searching ? 'Searching...' : 'Search'}
+                </Button>
+              </div>
+            </form>
+
+            {searchError && <ErrorState message={searchError} onRetry={runGoogleSearch} />}
+
+            {searching ? (
+              <LoadingState message="Searching Google Places..." />
+            ) : hasSearched && searchResults.length === 0 ? (
+              <EmptyState
+                title="No matching businesses found"
+                description="Try another service keyword, switch category, or broaden the location."
+              />
+            ) : searchResults.length > 0 ? (
+              <div className="space-y-3 pt-1">
+                <div className="flex flex-wrap items-center justify-between gap-2 font-retro-mono text-[11px] uppercase text-[#4D433C]">
+                  <span>
+                    {searchResults.length} results for &quot;{lastSearchedLabel}&quot;
+                  </span>
+                  <span>Select a business to store its Place ID on your event</span>
+                </div>
+
+                <ul className="divide-y-2 divide-[#1F1A17]/20 border-2 border-[#1F1A17] bg-[#F3E9D7]">
+                  {searchResults.map((place) => {
+                    const alreadyAdded = targetEventPlaceIds.has(place.place_id);
+                    return (
+                      <li
+                        key={place.place_id}
+                        className="p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                      >
+                        <div className="min-w-0 space-y-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-retro-body text-base font-bold text-[#1F1A17] break-words">
+                              {place.business_name}
+                            </span>
+                            {place.category && (
+                              <Badge variant="outline" font="mono">
+                                {place.category}
+                              </Badge>
+                            )}
+                            {place.rating !== null && place.rating !== undefined && (
+                              <span className="font-retro-mono text-xs text-[#1F1A17]">
+                                {place.rating.toFixed(1)}
+                                {place.review_count !== null && place.review_count !== undefined
+                                  ? ` (${place.review_count})`
+                                  : ''}
+                              </span>
+                            )}
+                          </div>
+
+                          <p className="font-retro-body text-xs text-[#4D433C] flex items-start gap-1.5">
+                            <MapPin size={13} className="shrink-0 mt-0.5 text-[#1F1A17]" aria-hidden="true" />
+                            <span>{place.address || 'Address unavailable'}</span>
+                          </p>
+
+                          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 font-retro-mono text-[11px] text-[#4D433C]">
+                            {place.coordinates && (
+                              <span>
+                                {place.coordinates.latitude.toFixed(4)}, {place.coordinates.longitude.toFixed(4)}
+                              </span>
+                            )}
+                            {place.google_maps_uri && (
+                              <a
+                                href={place.google_maps_uri}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1 font-bold text-[#1F1A17] underline hover:text-[#FF6B35]"
+                              >
+                                Open in Google Maps
+                                <ExternalLink size={11} aria-hidden="true" />
+                              </a>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="shrink-0 flex items-center gap-2">
+                          {alreadyAdded ? (
+                            <Button type="button" variant="outline" size="sm" disabled>
+                              Added
+                            </Button>
+                          ) : (
+                            <Button
+                              type="button"
+                              size="sm"
+                              onClick={() => openAssignDialog(place)}
+                            >
+                              <Plus size={13} aria-hidden="true" />
+                              Add to event
+                            </Button>
+                          )}
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            ) : null}
+          </Card>
+
           {/* Comparable Vendor Table (desktop) & Stacked Rows (mobile) */}
           {vendors.length === 0 ? (
             <EmptyState
@@ -351,12 +739,29 @@ export default function Vendors() {
                     <li key={vendor.id} className="py-3.5 first:pt-0 last:pb-0 space-y-2.5">
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0 space-y-1">
-                          <p className="font-retro-mono text-[11px] font-bold uppercase text-[#4D433C]">
-                            {vendor.category}
-                          </p>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <p className="font-retro-mono text-[11px] font-bold uppercase text-[#4D433C]">
+                              {vendor.category}
+                            </p>
+                            {vendor.google_place_id && (
+                              <Badge variant="outline" font="mono">
+                                Google
+                              </Badge>
+                            )}
+                          </div>
                           <p className="font-retro-body text-base font-bold text-[#1F1A17] break-words">
-                            {vendor.vendor_name || 'Vendor unassigned'}
+                            {getVendorDisplayName(vendor)}
                           </p>
+                          {vendor.place_details?.address && (
+                            <p className="font-retro-body text-xs text-[#4D433C] break-words">
+                              {vendor.place_details.address}
+                            </p>
+                          )}
+                          {vendor.place_details_error && (
+                            <p className="font-retro-mono text-[11px] text-[#D93A2B]">
+                              {vendor.place_details_error}
+                            </p>
+                          )}
                         </div>
                         <Badge variant={statusBadgeVariant(vendor.booking_status)} font="mono" className="shrink-0">
                           {statusLabel}
@@ -376,19 +781,41 @@ export default function Vendors() {
                           )}
                         </div>
                         <div>
-                          <span className="text-[10px] uppercase text-[#4D433C] block">Contact</span>
-                          <span className="font-retro-body text-xs text-[#1F1A17] break-words block">
-                            {vendor.contact_name || 'No contact name'}
+                          <span className="text-[10px] uppercase text-[#4D433C] block">
+                            {vendor.google_place_id ? 'Maps link' : 'Contact'}
                           </span>
-                          {vendor.contact_phone && (
-                            <span className="block text-[11px] text-[#4D433C]">
-                              {vendor.contact_phone}
-                            </span>
-                          )}
-                          {vendor.contact_email && (
-                            <span className="block text-[11px] text-[#4D433C] break-all">
-                              {vendor.contact_email}
-                            </span>
+                          {vendor.google_place_id ? (
+                            vendor.place_details?.google_maps_uri ? (
+                              <a
+                                href={vendor.place_details.google_maps_uri}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1 font-bold text-[#1F1A17] underline hover:text-[#FF6B35]"
+                              >
+                                Google Maps
+                                <ExternalLink size={11} aria-hidden="true" />
+                              </a>
+                            ) : (
+                              <span className="font-retro-body text-xs text-[#4D433C]">
+                                Place ID: {vendor.google_place_id}
+                              </span>
+                            )
+                          ) : (
+                            <>
+                              <span className="font-retro-body text-xs text-[#1F1A17] break-words block">
+                                {vendor.contact_name || 'No contact name'}
+                              </span>
+                              {vendor.contact_phone && (
+                                <span className="block text-[11px] text-[#4D433C]">
+                                  {vendor.contact_phone}
+                                </span>
+                              )}
+                              {vendor.contact_email && (
+                                <span className="block text-[11px] text-[#4D433C] break-all">
+                                  {vendor.contact_email}
+                                </span>
+                              )}
+                            </>
                           )}
                         </div>
                       </div>
@@ -400,7 +827,7 @@ export default function Vendors() {
                       <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                         <div className="w-44">
                           <Select
-                            aria-label={`Booking status for ${vendor.vendor_name || vendor.category}`}
+                            aria-label={`Booking status for ${getVendorDisplayName(vendor)}`}
                             value={vendor.booking_status}
                             onChange={(e) => handleInlineStatusChange(vendor, e.target.value)}
                             className="py-1.5 text-xs"
@@ -425,7 +852,7 @@ export default function Vendors() {
                           </Button>
                           <button
                             type="button"
-                            aria-label={`Delete ${vendor.vendor_name || vendor.category}`}
+                            aria-label={`Delete ${getVendorDisplayName(vendor)}`}
                             onClick={() => setDeleteTarget(vendor)}
                             className="p-2 border-2 border-[#1F1A17] bg-[#F3E9D7] text-[#1F1A17] hover:bg-[#D93A2B] hover:text-[#FBF5E9] cursor-pointer"
                           >
@@ -455,12 +882,29 @@ export default function Vendors() {
                       <TableRow key={vendor.id}>
                         <TableCell>
                           <div className="space-y-0.5 max-w-xs">
-                            <span className="font-retro-mono text-[11px] font-bold uppercase text-[#4D433C] block">
-                              {vendor.category}
-                            </span>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="font-retro-mono text-[11px] font-bold uppercase text-[#4D433C]">
+                                {vendor.category}
+                              </span>
+                              {vendor.google_place_id && (
+                                <Badge variant="outline" font="mono">
+                                  Google
+                                </Badge>
+                              )}
+                            </div>
                             <span className="font-bold text-[#1F1A17] block">
-                              {vendor.vendor_name || 'Vendor unassigned'}
+                              {getVendorDisplayName(vendor)}
                             </span>
+                            {vendor.place_details?.address && (
+                              <span className="text-xs text-[#4D433C] block break-words">
+                                {vendor.place_details.address}
+                              </span>
+                            )}
+                            {vendor.place_details_error && (
+                              <span className="font-retro-mono text-[11px] text-[#D93A2B] block">
+                                {vendor.place_details_error}
+                              </span>
+                            )}
                             {vendor.notes && (
                               <span className="text-xs text-[#4D433C] block break-words">
                                 {vendor.notes}
@@ -480,7 +924,7 @@ export default function Vendors() {
                         </TableCell>
                         <TableCell className="min-w-44">
                           <Select
-                            aria-label={`Booking status for ${vendor.vendor_name || vendor.category}`}
+                            aria-label={`Booking status for ${getVendorDisplayName(vendor)}`}
                             value={vendor.booking_status}
                             onChange={(e) => handleInlineStatusChange(vendor, e.target.value)}
                             className="py-1.5 text-xs"
@@ -494,18 +938,46 @@ export default function Vendors() {
                         </TableCell>
                         <TableCell>
                           <div className="space-y-0.5 text-xs">
-                            <span className="font-semibold text-[#1F1A17] block">
-                              {vendor.contact_name || 'No contact assigned'}
-                            </span>
-                            {vendor.contact_phone && (
-                              <span className="font-retro-mono text-[#4D433C] block">
-                                {vendor.contact_phone}
-                              </span>
-                            )}
-                            {vendor.contact_email && (
-                              <span className="font-retro-mono text-[#4D433C] block break-all">
-                                {vendor.contact_email}
-                              </span>
+                            {vendor.google_place_id ? (
+                              <>
+                                {vendor.place_details?.google_maps_uri ? (
+                                  <a
+                                    href={vendor.place_details.google_maps_uri}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="inline-flex items-center gap-1 font-bold text-[#1F1A17] underline hover:text-[#FF6B35]"
+                                  >
+                                    Open in Google Maps
+                                    <ExternalLink size={11} aria-hidden="true" />
+                                  </a>
+                                ) : (
+                                  <span className="font-retro-mono text-[#4D433C] block">
+                                    Place ID: {vendor.google_place_id}
+                                  </span>
+                                )}
+                                {vendor.place_details?.coordinates && (
+                                  <span className="font-retro-mono text-[11px] text-[#4D433C] block">
+                                    {vendor.place_details.coordinates.latitude.toFixed(4)},{' '}
+                                    {vendor.place_details.coordinates.longitude.toFixed(4)}
+                                  </span>
+                                )}
+                              </>
+                            ) : (
+                              <>
+                                <span className="font-semibold text-[#1F1A17] block">
+                                  {vendor.contact_name || 'No contact assigned'}
+                                </span>
+                                {vendor.contact_phone && (
+                                  <span className="font-retro-mono text-[#4D433C] block">
+                                    {vendor.contact_phone}
+                                  </span>
+                                )}
+                                {vendor.contact_email && (
+                                  <span className="font-retro-mono text-[#4D433C] block break-all">
+                                    {vendor.contact_email}
+                                  </span>
+                                )}
+                              </>
                             )}
                           </div>
                         </TableCell>
@@ -522,7 +994,7 @@ export default function Vendors() {
                             </Button>
                             <button
                               type="button"
-                              aria-label={`Delete ${vendor.vendor_name || vendor.category}`}
+                              aria-label={`Delete ${getVendorDisplayName(vendor)}`}
                               onClick={() => setDeleteTarget(vendor)}
                               className="p-2 border-2 border-[#1F1A17] bg-[#F3E9D7] text-[#1F1A17] hover:bg-[#D93A2B] hover:text-[#FBF5E9] cursor-pointer"
                             >
@@ -548,12 +1020,34 @@ export default function Vendors() {
           setFormError(null);
         }}
         title={editingVendor ? 'Edit vendor' : 'Add vendor'}
-        description="Track supplier service category, estimated and actual quote, contact details and booking status."
+        description={
+          editingVendor?.google_place_id
+            ? 'Update category, quote amounts, booking status and event notes. Business details stay synced live from Google Places.'
+            : 'Track supplier service category, estimated and actual quote, contact details and booking status.'
+        }
       >
         <form noValidate onSubmit={handleSaveVendor} className="space-y-4">
           {formError && <ErrorState message={formError} />}
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          {editingVendor?.google_place_id && (
+            <div className="p-3 border-2 border-[#1F1A17] bg-[#F3E9D7] space-y-1">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-retro-body text-sm font-bold text-[#1F1A17]">
+                  {getVendorDisplayName(editingVendor)}
+                </span>
+                <Badge variant="outline" font="mono">
+                  Google Place
+                </Badge>
+              </div>
+              {editingVendor.place_details?.address && (
+                <p className="font-retro-body text-xs text-[#4D433C]">
+                  {editingVendor.place_details.address}
+                </p>
+              )}
+            </div>
+          )}
+
+          <div className={`grid grid-cols-1 ${editingVendor?.google_place_id ? '' : 'sm:grid-cols-2'} gap-3`}>
             <div className="space-y-1.5">
               <label
                 htmlFor="vendor-category"
@@ -574,22 +1068,24 @@ export default function Vendors() {
               />
             </div>
 
-            <div className="space-y-1.5">
-              <label
-                htmlFor="vendor-name"
-                className="block font-retro-mono text-xs font-bold uppercase text-[#1F1A17]"
-              >
-                Vendor / Company
-              </label>
-              <Input
-                id="vendor-name"
-                type="text"
-                placeholder="Saffron Kitchen Co."
-                value={vendorName}
-                disabled={saving}
-                onChange={(e) => setVendorName(e.target.value)}
-              />
-            </div>
+            {!editingVendor?.google_place_id && (
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="vendor-name"
+                  className="block font-retro-mono text-xs font-bold uppercase text-[#1F1A17]"
+                >
+                  Vendor / Company
+                </label>
+                <Input
+                  id="vendor-name"
+                  type="text"
+                  placeholder="Saffron Kitchen Co."
+                  value={vendorName}
+                  disabled={saving}
+                  onChange={(e) => setVendorName(e.target.value)}
+                />
+              </div>
+            )}
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -657,58 +1153,60 @@ export default function Vendors() {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div className="space-y-1.5">
-              <label
-                htmlFor="vendor-contact-name"
-                className="block font-retro-mono text-xs font-bold uppercase text-[#1F1A17]"
-              >
-                Contact person
-              </label>
-              <Input
-                id="vendor-contact-name"
-                type="text"
-                placeholder="Rajesh Kumar"
-                value={contactName}
-                disabled={saving}
-                onChange={(e) => setContactName(e.target.value)}
-              />
-            </div>
+          {!editingVendor?.google_place_id && (
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="vendor-contact-name"
+                  className="block font-retro-mono text-xs font-bold uppercase text-[#1F1A17]"
+                >
+                  Contact person
+                </label>
+                <Input
+                  id="vendor-contact-name"
+                  type="text"
+                  placeholder="Rajesh Kumar"
+                  value={contactName}
+                  disabled={saving}
+                  onChange={(e) => setContactName(e.target.value)}
+                />
+              </div>
 
-            <div className="space-y-1.5">
-              <label
-                htmlFor="vendor-contact-phone"
-                className="block font-retro-mono text-xs font-bold uppercase text-[#1F1A17]"
-              >
-                Phone
-              </label>
-              <Input
-                id="vendor-contact-phone"
-                type="tel"
-                placeholder="+91 98765 43210"
-                value={contactPhone}
-                disabled={saving}
-                onChange={(e) => setContactPhone(e.target.value)}
-              />
-            </div>
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="vendor-contact-phone"
+                  className="block font-retro-mono text-xs font-bold uppercase text-[#1F1A17]"
+                >
+                  Phone
+                </label>
+                <Input
+                  id="vendor-contact-phone"
+                  type="tel"
+                  placeholder="+91 98765 43210"
+                  value={contactPhone}
+                  disabled={saving}
+                  onChange={(e) => setContactPhone(e.target.value)}
+                />
+              </div>
 
-            <div className="space-y-1.5">
-              <label
-                htmlFor="vendor-contact-email"
-                className="block font-retro-mono text-xs font-bold uppercase text-[#1F1A17]"
-              >
-                Email
-              </label>
-              <Input
-                id="vendor-contact-email"
-                type="email"
-                placeholder="contact@vendor.com"
-                value={contactEmail}
-                disabled={saving}
-                onChange={(e) => setContactEmail(e.target.value)}
-              />
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="vendor-contact-email"
+                  className="block font-retro-mono text-xs font-bold uppercase text-[#1F1A17]"
+                >
+                  Email
+                </label>
+                <Input
+                  id="vendor-contact-email"
+                  type="email"
+                  placeholder="contact@vendor.com"
+                  value={contactEmail}
+                  disabled={saving}
+                  onChange={(e) => setContactEmail(e.target.value)}
+                />
+              </div>
             </div>
-          </div>
+          )}
 
           <div className="space-y-1.5">
             <label
@@ -743,12 +1241,160 @@ export default function Vendors() {
         </form>
       </Dialog>
 
+      {/* Dialog: Assign Google Business to Event */}
+      <Dialog
+        open={Boolean(assignPlace)}
+        onClose={() => {
+          setAssignPlace(null);
+          setAssignError(null);
+        }}
+        title="Add Google business to event"
+        description="Save this venue or supplier to your event using its Google Place ID."
+      >
+        {assignPlace && (
+          <form noValidate onSubmit={handleAssignSubmit} className="space-y-4">
+            {assignError && <ErrorState message={assignError} />}
+
+            <div className="p-3 border-2 border-[#1F1A17] bg-[#F3E9D7] space-y-1">
+              <span className="font-retro-body text-sm font-bold text-[#1F1A17] block">
+                {assignPlace.business_name}
+              </span>
+              {assignPlace.address && (
+                <span className="font-retro-body text-xs text-[#4D433C] block">
+                  {assignPlace.address}
+                </span>
+              )}
+              <span className="font-retro-mono text-[11px] text-[#4D433C] block">
+                Place ID: {assignPlace.place_id}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="assign-event"
+                  className="block font-retro-mono text-xs font-bold uppercase text-[#1F1A17]"
+                >
+                  Event
+                </label>
+                <Select
+                  id="assign-event"
+                  value={assignEventId}
+                  disabled={assigning}
+                  onChange={(e) => setAssignEventId(e.target.value)}
+                >
+                  {events.map((ev) => (
+                    <option key={ev.id} value={ev.id}>
+                      {ev.name}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="assign-category"
+                  className="block font-retro-mono text-xs font-bold uppercase text-[#1F1A17]"
+                >
+                  Category / Service
+                </label>
+                <Input
+                  id="assign-category"
+                  type="text"
+                  value={assignCategory}
+                  disabled={assigning}
+                  onChange={(e) => {
+                    setAssignCategory(e.target.value);
+                    setAssignError(null);
+                  }}
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="assign-cost"
+                  className="block font-retro-mono text-xs font-bold uppercase text-[#1F1A17]"
+                >
+                  Quoted price (₹)
+                </label>
+                <Input
+                  id="assign-cost"
+                  type="number"
+                  min="0"
+                  placeholder="Optional"
+                  value={assignCost}
+                  disabled={assigning}
+                  onChange={(e) => {
+                    setAssignCost(e.target.value);
+                    setAssignError(null);
+                  }}
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="assign-status"
+                  className="block font-retro-mono text-xs font-bold uppercase text-[#1F1A17]"
+                >
+                  Booking status
+                </label>
+                <Select
+                  id="assign-status"
+                  value={assignStatus}
+                  disabled={assigning}
+                  onChange={(e) => setAssignStatus(e.target.value)}
+                >
+                  {BOOKING_STATUS_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <label
+                htmlFor="assign-notes"
+                className="block font-retro-mono text-xs font-bold uppercase text-[#1F1A17]"
+              >
+                Notes
+              </label>
+              <Textarea
+                id="assign-notes"
+                rows={2}
+                placeholder="Quote validity, contact notes, site visit timing..."
+                value={assignNotes}
+                disabled={assigning}
+                onChange={(e) => setAssignNotes(e.target.value)}
+              />
+            </div>
+
+            <div className="flex justify-end gap-2.5 pt-3 border-t-2 border-[#1F1A17]">
+              <Button
+                type="button"
+                variant="outline"
+                disabled={assigning}
+                onClick={() => setAssignPlace(null)}
+              >
+                Cancel
+              </Button>
+              <Button type="submit" disabled={assigning}>
+                {assigning ? 'Adding...' : 'Save to event'}
+              </Button>
+            </div>
+          </form>
+        )}
+      </Dialog>
+
       {/* Dialog: Delete Vendor Confirmation */}
       <Dialog
         open={Boolean(deleteTarget)}
         onClose={() => setDeleteTarget(null)}
         title="Delete vendor"
-        description={`Remove "${deleteTarget?.vendor_name || deleteTarget?.category || 'this vendor'}" from the vendor directory?`}
+        description={`Remove "${deleteTarget ? getVendorDisplayName(deleteTarget) : 'this vendor'}" from the vendor directory?`}
       >
         <div className="flex justify-end gap-2.5">
           <Button

@@ -46,6 +46,7 @@ app.include_router(events.router, prefix="/api/v1")
 app.include_router(budget.router, prefix="/api/v1")
 app.include_router(tasks.router, prefix="/api/v1")
 app.include_router(vendors.router, prefix="/api/v1")
+app.include_router(vendors.search_router)
 app.include_router(replan.router, prefix="/api/v1")
 
 

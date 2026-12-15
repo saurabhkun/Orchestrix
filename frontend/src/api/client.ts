@@ -112,11 +112,16 @@ export const api = {
     request<void>(`/events/${eventId}/tasks/${taskId}`, { method: 'DELETE' }),
 
   // Vendors
-  listVendors: (eventId: string) => request<any[]>(`/events/${eventId}/vendors/`),
-  createVendor: (eventId: string, data: any) =>
-    request<any>(`/events/${eventId}/vendors/`, { method: 'POST', body: JSON.stringify(data) }),
-  updateVendor: (eventId: string, vendorId: string, data: any) =>
-    request<any>(`/events/${eventId}/vendors/${vendorId}`, { method: 'PUT', body: JSON.stringify(data) }),
+  searchGoogleVendors: (data: import('./types').VendorSearchRequest) =>
+    request<import('./types').VendorSearchResponse>('/api/vendors/search', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
+  listVendors: (eventId: string) => request<import('./types').VendorItem[]>(`/events/${eventId}/vendors/`),
+  createVendor: (eventId: string, data: Record<string, unknown>) =>
+    request<import('./types').VendorItem>(`/events/${eventId}/vendors/`, { method: 'POST', body: JSON.stringify(data) }),
+  updateVendor: (eventId: string, vendorId: string, data: Record<string, unknown>) =>
+    request<import('./types').VendorItem>(`/events/${eventId}/vendors/${vendorId}`, { method: 'PUT', body: JSON.stringify(data) }),
   deleteVendor: (eventId: string, vendorId: string) =>
     request<void>(`/events/${eventId}/vendors/${vendorId}`, { method: 'DELETE' }),
 

@@ -12,11 +12,15 @@ class Settings(BaseSettings):
     groq_api_key: str = ""
     groq_model: str = "meta-llama/llama-4-scout-17b-16e-instruct"
 
+    # Google Maps Platform (Places API New)
+    google_maps_api_key: str = ""
+    google_places_include_rating: bool = False
+
     database_url: str = "sqlite:///./orchestrix.db"
     cors_origins: str = "http://localhost:5173,http://localhost:3000"
 
     # JWT & Authentication
-    jwt_secret_key: str = "aventra-super-secure-production-secret-change-me"
+    jwt_secret_key: str = os.getenv("JWT_SECRET_KEY", "")
     jwt_algorithm: str = "HS256"
     access_token_expire_minutes: int = 1440  # 24 hours
 

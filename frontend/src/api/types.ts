@@ -187,3 +187,51 @@ export interface TaskUpdateRequest {
   assigned_to?: string | null;
   notes?: string | null;
 }
+
+export interface GooglePlaceCoordinates {
+  latitude: number;
+  longitude: number;
+}
+
+export interface GooglePlaceResult {
+  place_id: string;
+  business_name: string;
+  address?: string | null;
+  category?: string | null;
+  coordinates?: GooglePlaceCoordinates | null;
+  google_maps_uri?: string | null;
+  rating?: number | null;
+  review_count?: number | null;
+}
+
+export interface VendorSearchRequest {
+  query: string;
+  location?: string | null;
+  category?: string | null;
+  limit?: number;
+}
+
+export interface VendorSearchResponse {
+  query: string;
+  total: number;
+  results: GooglePlaceResult[];
+}
+
+export interface VendorItem {
+  id: string;
+  event_id?: string | null;
+  user_id?: string | null;
+  google_place_id?: string | null;
+  category: string;
+  vendor_name?: string | null;
+  contact_name?: string | null;
+  contact_phone?: string | null;
+  contact_email?: string | null;
+  estimated_cost?: number | null;
+  actual_cost?: number | null;
+  booking_status: string;
+  notes?: string | null;
+  created_at?: string | null;
+  place_details?: GooglePlaceResult | null;
+  place_details_error?: string | null;
+}
