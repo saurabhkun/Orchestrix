@@ -74,8 +74,7 @@ function RetroSquares({
           <motion.div
             key={key}
             initial={prefersReducedMotion ? false : { opacity: 0, scaleY: 0.35 }}
-            whileInView={{ opacity: 1, scaleY: 1 }}
-            viewport={{ once: true, amount: 0.2 }}
+            animate={{ opacity: 1, scaleY: 1 }}
             transition={{
               duration: 0.12,
               delay: prefersReducedMotion ? 0 : index * 0.025,
