@@ -1,92 +1,85 @@
-import { lazy, Suspense } from 'react';
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { lazy, Suspense, useState } from 'react';
+import { BrowserRouter, Routes, Route, Navigate, Outlet, useLocation } from 'react-router-dom';
+import { MotionConfig } from 'framer-motion';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { AppProvider } from './context/AppContext';
+import { ToastProvider } from './components/app/ToastContext';
 import Sidebar from './components/Sidebar';
 import Topbar from './components/Topbar';
 import AuthModal from './components/AuthModal';
-import { Lock } from 'lucide-react';
 
+const LandingPage = lazy(() => import('./pages/LandingPage'));
+const Login = lazy(() => import('./pages/Login'));
+const Signup = lazy(() => import('./pages/Signup'));
 const Dashboard = lazy(() => import('./pages/Dashboard'));
 const MyEvents = lazy(() => import('./pages/MyEvents'));
+const Planner = lazy(() => import('./pages/Planner'));
 const Budget = lazy(() => import('./pages/Budget'));
 const Timeline = lazy(() => import('./pages/Timeline'));
 const Tasks = lazy(() => import('./pages/Tasks'));
 const Vendors = lazy(() => import('./pages/Vendors'));
 const AIWorkspace = lazy(() => import('./pages/AIWorkspace'));
-const LandingPage = lazy(() => import('./pages/LandingPage'));
 const Settings = lazy(() => import('./pages/Settings'));
+const NotFound = lazy(() => import('./pages/NotFound'));
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
-  const { isAuthenticated, loading, openAuthModal } = useAuth();
+  const { isAuthenticated, loading } = useAuth();
+  const location = useLocation();
 
   if (loading) {
     return (
-      <div className="flex-1 flex items-center justify-center p-12">
-        <div className="w-7 h-7 border-2 border-[#164B3D]/20 border-t-[#164B3D] rounded-full animate-spin" />
+      <div className="flex min-h-screen items-center justify-center bg-[#F3E9D7]">
+        <div className="flex items-center gap-2" role="status" aria-label="Checking session">
+          <span className="w-3 h-3 bg-[#FF6B35] border-2 border-[#1F1A17] animate-pulse" />
+          <span className="w-3 h-3 bg-[#B8A1FF] border-2 border-[#1F1A17] animate-pulse" />
+          <span className="w-3 h-3 bg-[#A8D5A2] border-2 border-[#1F1A17] animate-pulse" />
+        </div>
       </div>
     );
   }
 
   if (!isAuthenticated) {
-    return (
-      <div className="flex-1 flex items-center justify-center p-8 min-h-[60vh]">
-        <div className="bg-white rounded-3xl border border-[#E2E6DC] p-10 max-w-md w-full text-center shadow-xs">
-          <div className="w-14 h-14 rounded-2xl bg-[#E8F5F1] text-[#164B3D] flex items-center justify-center mx-auto mb-4">
-            <Lock size={24} />
-          </div>
-          <h2 className="text-xl font-black text-[#17252B] tracking-tight mb-2">
-            Authentication Required
-          </h2>
-          <p className="text-xs text-gray-500 mb-6 leading-relaxed">
-            Please sign in to your Orchestrix AI account to access your event workspace, budget calculations, and schedules.
-          </p>
-          <button
-            type="button"
-            onClick={() => openAuthModal('login')}
-            className="w-full py-2.5 bg-[#164B3D] hover:bg-[#103D32] text-white rounded-xl text-xs font-bold transition-colors shadow-xs cursor-pointer"
-          >
-            Sign In / Register
-          </button>
-        </div>
-      </div>
-    );
+    return <Navigate to="/login" state={{ from: location }} replace />;
   }
 
   return <>{children}</>;
 }
 
-function AppLayout({ children, hideTopbar }: { children: React.ReactNode; hideTopbar?: boolean }) {
+function AppLayout() {
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+
   return (
-    <div className="flex min-h-screen bg-[#FAF9F5] text-[#17252B] font-sans antialiased">
-      {/* Left Sidebar */}
-      <Sidebar />
+    <div className="min-h-screen lg:h-screen lg:overflow-hidden flex bg-[#F3E9D7] text-[#1F1A17] font-retro-body antialiased">
+      {/* Shared Left Sidebar + Mobile Drawer */}
+      <Sidebar mobileOpen={mobileNavOpen} onClose={() => setMobileNavOpen(false)} />
 
       {/* Center + Main Content Area */}
-      <div className="flex-1 flex flex-col min-w-0">
-        {!hideTopbar && <Topbar />}
+      <div className="flex-1 flex flex-col min-w-0 lg:h-full lg:overflow-hidden">
+        <Topbar onOpenMobileNav={() => setMobileNavOpen(true)} />
 
-        <div className="flex-1 flex flex-col overflow-y-auto">
-          {children}
-        </div>
+        <main className="flex-1 overflow-y-auto">
+          <Outlet />
+        </main>
       </div>
     </div>
   );
 }
 
+function PreserveQueryRedirect({ to }: { to: string }) {
+  const location = useLocation();
+  return <Navigate to={`${to}${location.search}`} replace />;
+}
+
 function RouteLoadingFallback() {
   return (
     <div
-      className="flex min-h-screen items-center justify-center bg-[#FAF9F5] text-[#17252B]"
+      className="flex min-h-screen items-center justify-center bg-[#F3E9D7] text-[#1F1A17]"
       role="status"
       aria-live="polite"
     >
-      <div className="flex items-center gap-3 text-sm font-medium text-[#66717A]">
-        <div
-          className="h-6 w-6 animate-spin rounded-full border-2 border-[#164B3D]/20 border-t-[#164B3D]"
-          aria-hidden="true"
-        />
-        Loading Orchestrix AI…
+      <div className="flex items-center gap-3 font-retro-mono text-xs font-bold uppercase text-[#1F1A17]">
+        <span className="w-3 h-3 bg-[#FF6B35] border-2 border-[#1F1A17] animate-pulse" />
+        Loading Orchestrix...
       </div>
     </div>
   );
@@ -94,105 +87,49 @@ function RouteLoadingFallback() {
 
 export default function App() {
   return (
-    <AuthProvider>
-      <AppProvider>
-        <BrowserRouter>
-          <AuthModal />
-          <Suspense fallback={<RouteLoadingFallback />}>
+    <MotionConfig reducedMotion="user">
+      <AuthProvider>
+        <AppProvider>
+          <ToastProvider>
+            <BrowserRouter>
+              <AuthModal />
+              <Suspense fallback={<RouteLoadingFallback />}>
             <Routes>
-              {/* Welcome / Landing page — 100% public */}
+              {/* Public Marketing & Auth Routes */}
               <Route path="/" element={<LandingPage />} />
-              <Route path="/welcome" element={<LandingPage />} />
-              <Route path="/landing" element={<LandingPage />} />
+              <Route path="/welcome" element={<Navigate to="/" replace />} />
+              <Route path="/landing" element={<Navigate to="/" replace />} />
+              <Route path="/login" element={<Login />} />
+              <Route path="/signup" element={<Signup />} />
 
-              {/* Internal Workspace App routes — Protected */}
+              {/* Authenticated Multi-Page Application Layout */}
               <Route
-                path="/dashboard"
                 element={
-                  <AppLayout hideTopbar={true}>
-                    <ProtectedRoute>
-                      <Dashboard />
-                    </ProtectedRoute>
-                  </AppLayout>
+                  <ProtectedRoute>
+                    <AppLayout />
+                  </ProtectedRoute>
                 }
-              />
-              <Route
-                path="/events"
-                element={
-                  <AppLayout>
-                    <ProtectedRoute>
-                      <MyEvents />
-                    </ProtectedRoute>
-                  </AppLayout>
-                }
-              />
-              <Route
-                path="/budget"
-                element={
-                  <AppLayout>
-                    <ProtectedRoute>
-                      <Budget />
-                    </ProtectedRoute>
-                  </AppLayout>
-                }
-              />
-              <Route
-                path="/timeline"
-                element={
-                  <AppLayout>
-                    <ProtectedRoute>
-                      <Timeline />
-                    </ProtectedRoute>
-                  </AppLayout>
-                }
-              />
-              <Route
-                path="/tasks"
-                element={
-                  <AppLayout>
-                    <ProtectedRoute>
-                      <Tasks />
-                    </ProtectedRoute>
-                  </AppLayout>
-                }
-              />
-              <Route
-                path="/vendors"
-                element={
-                  <AppLayout>
-                    <ProtectedRoute>
-                      <Vendors />
-                    </ProtectedRoute>
-                  </AppLayout>
-                }
-              />
-              <Route
-                path="/ai-workspace"
-                element={
-                  <AppLayout>
-                    <ProtectedRoute>
-                      <AIWorkspace />
-                    </ProtectedRoute>
-                  </AppLayout>
-                }
-              />
-              <Route
-                path="/settings"
-                element={
-                  <AppLayout>
-                    <ProtectedRoute>
-                      <Settings />
-                    </ProtectedRoute>
-                  </AppLayout>
-                }
-              />
+              >
+                <Route path="/dashboard" element={<Dashboard />} />
+                <Route path="/events" element={<MyEvents />} />
+                <Route path="/planner" element={<Planner />} />
+                <Route path="/workspace" element={<AIWorkspace />} />
+                <Route path="/ai-workspace" element={<PreserveQueryRedirect to="/workspace" />} />
+                <Route path="/budget" element={<Budget />} />
+                <Route path="/timeline" element={<Timeline />} />
+                <Route path="/tasks" element={<Tasks />} />
+                <Route path="/vendors" element={<Vendors />} />
+                <Route path="/settings" element={<Settings />} />
+              </Route>
 
-              {/* Catch-all redirect to welcome / landing */}
-              <Route path="*" element={<Navigate to="/" replace />} />
+              {/* 404 Fallback */}
+              <Route path="*" element={<NotFound />} />
             </Routes>
           </Suspense>
         </BrowserRouter>
+        </ToastProvider>
       </AppProvider>
     </AuthProvider>
+    </MotionConfig>
   );
 }

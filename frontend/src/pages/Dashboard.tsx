@@ -1,12 +1,9 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Calendar as CalendarIcon,
-  ChevronDown,
   ChevronLeft,
   ChevronRight,
-  Bell,
-  LayoutDashboard,
   Plus,
   ArrowRight,
   CheckCircle2,
@@ -16,11 +13,9 @@ import {
   Store,
   AlertTriangle,
   Lightbulb,
-  LogOut,
   ShieldAlert,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
-import { useAuth } from '../context/AuthContext';
 import type { EventPlanDetails, TaskStatus } from '../api/types';
 import api from '../api/client';
 import CreateEventModal from '../components/CreateEventModal';
@@ -57,87 +52,19 @@ function getEventHeroImage(eventType: string, eventName: string): string {
   return '/landing/wedding.jpg';
 }
 
-interface EventActivity {
-  id: string;
-  action: string;
-  entity_type?: string | null;
-  details?: string | null;
-  created_at?: string | null;
-}
-
 export default function Dashboard() {
-  const { events, activeEvent, activeEventId, setActiveEventId, refreshActiveEvent, refreshEvents } =
+  const { activeEvent, activeEventId, refreshActiveEvent, refreshEvents } =
     useApp();
-  const { user, logout } = useAuth();
   const navigate = useNavigate();
 
   const [budgetData, setBudgetData] = useState<any>(null);
   const [tasks, setTasks] = useState<any[]>([]);
   const [vendors, setVendors] = useState<any[]>([]);
   const [planDetails, setPlanDetails] = useState<EventPlanDetails | null>(null);
-  const [showEventDropdown, setShowEventDropdown] = useState(false);
   const [showCreateModal, setShowCreateModal] = useState(false);
-  const [openHeaderMenu, setOpenHeaderMenu] = useState<'notifications' | 'profile' | null>(null);
-  const headerMenuRef = useRef<HTMLDivElement>(null);
-  const [notifications, setNotifications] = useState<EventActivity[]>([]);
-  const [notificationsLoading, setNotificationsLoading] = useState(false);
-  const [notificationsError, setNotificationsError] = useState(false);
 
   // Mini calendar month state
   const [calendarDate, setCalendarDate] = useState<Date>(new Date());
-
-  useEffect(() => {
-    if (!openHeaderMenu) return;
-
-    const handlePointerDown = (event: PointerEvent) => {
-      if (event.target instanceof Node && !headerMenuRef.current?.contains(event.target)) {
-        setOpenHeaderMenu(null);
-      }
-    };
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setOpenHeaderMenu(null);
-    };
-
-    document.addEventListener('pointerdown', handlePointerDown);
-    document.addEventListener('keydown', handleKeyDown);
-    return () => {
-      document.removeEventListener('pointerdown', handlePointerDown);
-      document.removeEventListener('keydown', handleKeyDown);
-    };
-  }, [openHeaderMenu]);
-
-  useEffect(() => {
-    if (openHeaderMenu !== 'notifications') return;
-
-    if (!activeEventId) {
-      setNotifications([]);
-      setNotificationsLoading(false);
-      setNotificationsError(false);
-      return;
-    }
-
-    let mounted = true;
-    setNotifications([]);
-    setNotificationsLoading(true);
-    setNotificationsError(false);
-
-    api
-      .getActivities(activeEventId)
-      .then((activities: EventActivity[]) => {
-        if (mounted) setNotifications(activities);
-      })
-      .catch((error: unknown) => {
-        console.error('Failed to load notifications', error);
-        if (mounted) setNotificationsError(true);
-      })
-      .finally(() => {
-        if (mounted) setNotificationsLoading(false);
-      });
-
-    return () => {
-      mounted = false;
-    };
-  }, [openHeaderMenu, activeEventId]);
 
   // Load event-specific details
   useEffect(() => {
@@ -315,220 +242,21 @@ export default function Dashboard() {
 
   return (
     <div className="p-6 sm:p-8 lg:p-10 space-y-8 max-w-[1440px] mx-auto">
-      {/* ─── 1. TOP HEADER (matching reference image) ─────────────── */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+      {/* ─── 1. PAGE HEADER ──────────────────────────────────────── */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <span className="text-xs font-semibold text-[#66717A] tracking-wide block">
-            Good morning,
+            Overview
           </span>
           <h1 className="font-serif-hero text-2xl sm:text-3xl lg:text-[32px] font-bold text-[#17252B] tracking-tight leading-tight mt-0.5">
-            Let's make your event extraordinary.
+            Let&apos;s make your event extraordinary.
           </h1>
         </div>
 
-        {/* Header Right Actions */}
-        <div className="flex flex-wrap items-center gap-3">
-          {/* Active Event Selector Dropdown */}
-          <div className="relative">
-            <button
-              type="button"
-              onClick={() => setShowEventDropdown(!showEventDropdown)}
-              className="flex items-center gap-2.5 px-4 py-2.5 bg-white hover:bg-gray-50/80 rounded-2xl text-xs sm:text-sm font-semibold text-[#17252B] border border-[#E2E6DC] shadow-2xs transition-colors cursor-pointer"
-            >
-              <CalendarIcon size={15} className="text-[#164B3D]" />
-              <span className="max-w-44 truncate">{activeEvent.name}</span>
-              <ChevronDown size={14} className="text-[#66717A]" />
-            </button>
-
-            {showEventDropdown && (
-              <div className="absolute right-0 top-12 w-64 bg-white border border-[#E2E6DC] rounded-2xl shadow-xl py-2 z-50">
-                <div className="px-3 py-1.5 text-[10px] font-bold text-[#66717A] uppercase tracking-wider">
-                  Select Event
-                </div>
-                {events.map((e) => (
-                  <button
-                    key={e.id}
-                    type="button"
-                    onClick={() => {
-                      setActiveEventId(e.id);
-                      setShowEventDropdown(false);
-                    }}
-                    className={`w-full text-left px-3.5 py-2.5 text-xs flex items-center justify-between hover:bg-gray-50 transition-colors cursor-pointer ${
-                      e.id === activeEventId ? 'bg-[#E5F3EE] text-[#164B3D] font-bold' : 'text-[#17252B]'
-                    }`}
-                  >
-                    <div className="truncate">
-                      <p className="truncate font-medium">{e.name}</p>
-                      <p className="text-[10px] text-[#66717A]">
-                        {e.event_date} • {e.event_type}
-                      </p>
-                    </div>
-                  </button>
-                ))}
-                <div className="border-t border-gray-100 mt-1 pt-1 px-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setShowEventDropdown(false);
-                      setShowCreateModal(true);
-                    }}
-                    className="w-full text-center py-2 text-xs font-bold text-[#164B3D] hover:bg-[#E5F3EE] rounded-xl transition-colors cursor-pointer"
-                  >
-                    + Create New Event
-                  </button>
-                </div>
-              </div>
-            )}
-          </div>
-
-          <div ref={headerMenuRef} className="flex items-center gap-3">
-            {/* Notifications */}
-            <div className="relative">
-              <button
-                type="button"
-                onClick={() =>
-                  setOpenHeaderMenu((current) =>
-                    current === 'notifications' ? null : 'notifications',
-                  )
-                }
-                className="w-10 h-10 rounded-2xl bg-white border border-[#E2E6DC] flex items-center justify-center text-[#164B3D] hover:bg-[#E5EFE8] transition-colors shadow-2xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#52B9A3]"
-                aria-label="Notifications"
-                aria-haspopup="dialog"
-                aria-expanded={openHeaderMenu === 'notifications'}
-                aria-controls="dashboard-notifications"
-              >
-                <Bell size={17} />
-              </button>
-              {openHeaderMenu === 'notifications' && (
-                <section
-                  id="dashboard-notifications"
-                  role="dialog"
-                  aria-labelledby="dashboard-notifications-title"
-                  className="absolute right-0 top-full mt-2 z-50 w-72 max-w-[calc(100vw-3rem)] rounded-2xl border border-[#E2E6DC] bg-white p-4 shadow-xl"
-                >
-                  <h2
-                    id="dashboard-notifications-title"
-                    className="text-sm font-bold text-[#17252B]"
-                  >
-                    Notifications
-                  </h2>
-                  {notificationsLoading ? (
-                    <p role="status" className="mt-3 rounded-xl bg-[#FAF9F5] px-3 py-4 text-center text-xs text-[#66717A]">
-                      Loading notifications...
-                    </p>
-                  ) : notificationsError ? (
-                    <p role="alert" className="mt-3 rounded-xl bg-[#FAF9F5] px-3 py-4 text-center text-xs text-[#66717A]">
-                      Notifications couldn&apos;t be loaded.
-                    </p>
-                  ) : notifications.length === 0 ? (
-                    <p className="mt-3 rounded-xl bg-[#FAF9F5] px-3 py-4 text-center text-xs text-[#66717A]">
-                      No notifications yet.
-                    </p>
-                  ) : (
-                    <ul className="mt-3 max-h-72 space-y-1 overflow-y-auto">
-                      {notifications.map((activity) => (
-                        <li
-                          key={activity.id}
-                          className="rounded-xl px-3 py-2.5 transition-colors hover:bg-[#FAF9F5]"
-                        >
-                          <p className="text-xs font-semibold text-[#17252B]">{activity.action}</p>
-                          {activity.details && (
-                            <p className="mt-1 text-xs leading-relaxed text-[#66717A]">
-                              {activity.details}
-                            </p>
-                          )}
-                          {activity.created_at && (
-                            <time
-                              dateTime={activity.created_at}
-                              className="mt-1 block text-[10px] text-[#66717A]"
-                            >
-                              {new Date(activity.created_at).toLocaleString()}
-                            </time>
-                          )}
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </section>
-              )}
-            </div>
-
-            {/* Profile menu */}
-            <div className="relative">
-              <button
-                type="button"
-                onClick={() =>
-                  setOpenHeaderMenu((current) => (current === 'profile' ? null : 'profile'))
-                }
-                className="w-10 h-10 rounded-full bg-[#E5EFE8] text-[#164B3D] flex items-center justify-center text-sm font-bold border border-[#CCE4DA] hover:bg-[#D8E9E1] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#52B9A3] cursor-pointer"
-                aria-label={`Profile menu for ${user?.name || 'Organizer'}`}
-                aria-haspopup="menu"
-                aria-expanded={openHeaderMenu === 'profile'}
-                aria-controls="dashboard-profile-menu"
-              >
-                {(user?.name || 'O').slice(0, 2).toUpperCase()}
-              </button>
-              {openHeaderMenu === 'profile' && (
-                <div
-                  id="dashboard-profile-menu"
-                  role="menu"
-                  aria-label="Profile menu"
-                  className="absolute right-0 top-full mt-2 z-50 w-56 max-w-[calc(100vw-3rem)] rounded-2xl border border-[#E2E6DC] bg-white p-2 shadow-xl"
-                >
-                  <div className="px-3 py-2">
-                    <p className="text-sm font-bold text-[#17252B] truncate">{user?.name || 'Organizer'}</p>
-                    {user?.email && (
-                      <p className="text-[11px] text-[#66717A] truncate">{user.email}</p>
-                    )}
-                  </div>
-                  <div className="my-1 border-t border-[#E2E6DC]" />
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => {
-                      setOpenHeaderMenu(null);
-                      navigate('/events');
-                    }}
-                    className="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-left text-sm text-[#66717A] transition-colors hover:bg-[#E5EFE8] hover:text-[#164B3D] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#52B9A3] cursor-pointer"
-                  >
-                    <CalendarIcon size={15} />
-                    My Events
-                  </button>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => {
-                      setOpenHeaderMenu(null);
-                      navigate('/dashboard');
-                    }}
-                    className="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-left text-sm text-[#66717A] transition-colors hover:bg-[#E5EFE8] hover:text-[#164B3D] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#52B9A3] cursor-pointer"
-                  >
-                    <LayoutDashboard size={15} />
-                    Dashboard
-                  </button>
-                  <div className="my-1 border-t border-[#E2E6DC]" />
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={async () => {
-                      setOpenHeaderMenu(null);
-                      await logout();
-                      navigate('/');
-                    }}
-                    className="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-left text-sm text-rose-600 transition-colors hover:bg-rose-50 cursor-pointer"
-                  >
-                    <LogOut size={15} />
-                    Sign Out
-                  </button>
-                </div>
-              )}
-            </div>
-          </div>
-
-          {/* Primary Create Event button */}
+        <div className="flex items-center gap-2.5">
           <button
             type="button"
-            onClick={() => setShowCreateModal(true)}
+            onClick={() => navigate('/planner')}
             className="bg-[#164B3D] hover:bg-[#0F382E] text-white px-5 py-2.5 rounded-2xl text-xs sm:text-sm font-bold flex items-center gap-1.5 shadow-xs transition-all cursor-pointer active:scale-95"
           >
             <Plus size={16} />
@@ -698,8 +426,13 @@ export default function Dashboard() {
                         title={`${formatINR(metric.value)} of ${formatINR(totalBudget)}`}
                       >
                         <div
-                          className="h-full rounded-full transition-all"
-                          style={{ width: `${percentage}%`, backgroundColor: metric.color }}
+                          className={`h-full rounded-full transition-all ${
+                            metric.value > totalBudget ? 'bg-rose-500' : ''
+                          }`}
+                          style={{
+                            width: `${percentage}%`,
+                            backgroundColor: metric.value > totalBudget ? undefined : metric.color
+                          }}
                         />
                       </div>
                     </div>
@@ -991,7 +724,7 @@ export default function Dashboard() {
                 </h3>
                 <button
                   type="button"
-                  onClick={() => navigate('/ai-workspace?tab=agents')}
+                  onClick={() => navigate('/workspace?tab=agents')}
                   className="text-xs font-semibold text-[#164B3D] hover:underline cursor-pointer"
                 >
                   Inspect Agents
@@ -1031,7 +764,7 @@ export default function Dashboard() {
             </div>
             <button
               type="button"
-              onClick={() => navigate('/ai-workspace')}
+              onClick={() => navigate('/workspace')}
               className="mt-4 w-full bg-[#164B3D] hover:bg-[#103D32] text-white px-4 py-2.5 rounded-xl text-xs font-bold transition-colors inline-flex items-center justify-center gap-2 shadow-xs cursor-pointer"
             >
               <span>Open AI Workspace</span>

@@ -23,6 +23,17 @@ export default function AIWorkspace() {
   const [tasks, setTasks] = useState<TaskItem[]>([]);
   const initialTab = searchParams.get('tab') === 'agents' ? 'agents' : 'replan';
   const [activeTab, setActiveTab] = useState<'replan' | 'agents' | 'history'>(initialTab);
+  const tabParam = searchParams.get('tab');
+
+  useEffect(() => {
+    if (tabParam === 'agents') {
+      setActiveTab('agents');
+    } else if (tabParam === 'history') {
+      setActiveTab('history');
+    } else if (tabParam === 'replan') {
+      setActiveTab('replan');
+    }
+  }, [tabParam]);
   const [actionSuccess, setActionSuccess] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
 

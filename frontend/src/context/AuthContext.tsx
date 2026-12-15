@@ -73,7 +73,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const handleUnauthorized = () => {
       setUser(null);
       setAuthToken(null);
-      setShowAuthModal(true);
     };
 
     window.addEventListener('auth:unauthorized', handleUnauthorized);

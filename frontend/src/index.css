@@ -1,13 +1,41 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
 @import "tailwindcss";
 
 :root {
-  --color-primary: #164B3D;
-  --color-primary-dark: #103D32;
-  --color-navy: #17252B;
-  --color-surface: #FAF9F5;
-  --color-border: #E2E6DC;
-  --color-text-muted: #66717A;
+  --retro-bg: #F3E9D7;
+  --retro-card: #FBF5E9;
+  --retro-surface-muted: #EADEC9;
+  --retro-ink: #1F1A17;
+  --retro-muted: #4D433C;
+  --retro-primary: #FF6B35;
+  --retro-secondary: #B8A1FF;
+  --retro-success: #A8D5A2;
+  --retro-risk: #D93A2B;
+  --retro-risk-bg: #FDE6E2;
+
+  /* Mapped shared tokens */
+  --color-primary: var(--retro-primary);
+  --color-primary-dark: #E85A26;
+  --color-navy: var(--retro-ink);
+  --color-surface: var(--retro-bg);
+  --color-border: var(--retro-ink);
+  --color-text-muted: var(--retro-muted);
+
+  --background: var(--retro-bg);
+  --foreground: var(--retro-ink);
+  --card: var(--retro-card);
+  --card-foreground: var(--retro-ink);
+  --primary: var(--retro-primary);
+  --primary-foreground: var(--retro-ink);
+  --secondary: var(--retro-secondary);
+  --secondary-foreground: var(--retro-ink);
+  --muted: var(--retro-surface-muted);
+  --muted-foreground: var(--retro-muted);
+  --accent: var(--retro-success);
+  --accent-foreground: var(--retro-ink);
+  --destructive: var(--retro-risk);
+  --destructive-foreground: var(--retro-card);
+  --border: var(--retro-ink);
+  --ring: var(--retro-ink);
 }
 
 * {
@@ -15,9 +43,9 @@
 }
 
 body {
-  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-  background-color: #FAF9F5;
-  color: #17252B;
+  font-family: 'Space Grotesk', system-ui, -apple-system, sans-serif;
+  background-color: var(--retro-bg);
+  color: var(--retro-ink);
   margin: 0;
   padding: 0;
   font-size: 14px;
@@ -26,27 +54,48 @@ body {
 }
 
 /* Scrollbar */
-::-webkit-scrollbar { width: 5px; height: 5px; }
-::-webkit-scrollbar-track { background: #FAF9F5; }
-::-webkit-scrollbar-thumb { background: #d1d5db; border-radius: 3px; }
-::-webkit-scrollbar-thumb:hover { background: #9ca3af; }
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-track { background: #EADEC9; }
+::-webkit-scrollbar-thumb { background: #1F1A17; }
+::-webkit-scrollbar-thumb:hover { background: #FF6B35; }
 
 /* Focus styles */
-button:focus-visible, a:focus-visible, input:focus-visible {
-  outline: 2px solid var(--color-primary);
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid #1F1A17;
   outline-offset: 2px;
 }
 
-/* Smooth transitions */
-.transition-all { transition: all 0.15s ease; }
+/* Shared Retro Fonts & Hard Offset Shadows */
+.font-pixel {
+  font-family: 'Pixelify Sans', system-ui, sans-serif;
+}
 
-/* Typography utilities for Welcome / Landing Page */
-.font-serif-hero {
-  font-family: 'Playfair Display', Georgia, Cambria, 'Times New Roman', serif;
+.font-retro-body {
+  font-family: 'Space Grotesk', system-ui, sans-serif;
 }
-.font-handwriting {
-  font-family: 'Caveat', cursive, sans-serif;
+
+.font-retro-mono {
+  font-family: 'Space Mono', ui-monospace, SFMono-Regular, monospace;
 }
-.font-landing {
-  font-family: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+
+.retro-theme {
+  font-family: 'Space Grotesk', system-ui, sans-serif;
+  background-color: var(--retro-bg);
+  color: var(--retro-ink);
+}
+
+.retro-shadow {
+  box-shadow: 4px 4px 0 0 #1F1A17;
+}
+
+.retro-shadow-sm {
+  box-shadow: 2px 2px 0 0 #1F1A17;
+}
+
+.retro-shadow-lg {
+  box-shadow: 6px 6px 0 0 #1F1A17;
 }
