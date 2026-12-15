@@ -1,640 +1,1070 @@
-import { useState, useEffect } from 'react';
-import {
-  Wallet, Plus, Trash2, AlertCircle,
-  PieChart as PieIcon, Check, X
-} from 'lucide-react';
-import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip } from 'recharts';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { Plus, Trash2 } from 'lucide-react';
+import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from 'recharts';
 import { useApp } from '../context/AppContext';
 import api from '../api/client';
+import { Badge } from '@/components/ui/8bit/badge';
+import { Button } from '@/components/ui/8bit/button';
+import { Card } from '@/components/ui/8bit/card';
+import { Dialog } from '@/components/ui/8bit/dialog';
+import { Input } from '@/components/ui/8bit/input';
+import { Progress } from '@/components/ui/8bit/progress';
+import { Select } from '@/components/ui/8bit/select';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/8bit/table';
+import { PageHeader } from '@/components/app/PageHeader';
+import { EmptyState, ErrorState, LoadingState } from '@/components/app/StateNotice';
+import { useToast } from '@/components/app/ToastContext';
+import { APP_CONTAINER_CLASS } from '../data/landingContent';
 import { formatINR } from '../utils/format';
 
-const COLORS = ['#164B3D', '#52B9A3', '#88C0B3', '#B8C9BE', '#D9822B', '#9A7762', '#6F8F72', '#66717A'];
+const CHART_COLORS = ['#FF6B35', '#B8A1FF', '#A8D5A2', '#1F1A17', '#4D433C', '#D93A2B', '#EADEC9'];
+
+interface BudgetCategoryRow {
+  id: string;
+  name: string;
+  allocated_amount: number;
+  actual_spent?: number;
+  is_mandatory?: boolean;
+  is_fixed?: boolean;
+}
+
+interface ExpenseRow {
+  id: string;
+  name: string;
+  category_id?: string | null;
+  vendor_name?: string | null;
+  estimated_cost: number;
+  actual_cost?: number | null;
+  is_paid: boolean;
+}
 
 export default function Budget() {
   const { activeEvent, activeEventId, refreshActiveEvent } = useApp();
+  const { showToast } = useToast();
+  const navigate = useNavigate();
 
   const [budgetData, setBudgetData] = useState<any>(null);
-  const [expenses, setExpenses] = useState<any[]>([]);
+  const [expenses, setExpenses] = useState<ExpenseRow[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
 
-  // Category modal
-  const [showCatModal, setShowCatModal] = useState(false);
+  // Add Category dialog
+  const [showCatDialog, setShowCatDialog] = useState(false);
   const [catName, setCatName] = useState('');
-  const [catAmount, setCatAmount] = useState<number | ''>('');
+  const [catAmount, setCatAmount] = useState('');
   const [catMandatory, setCatMandatory] = useState(false);
   const [catFixed, setCatFixed] = useState(false);
+  const [catError, setCatError] = useState<string | null>(null);
+  const [catSubmitting, setCatSubmitting] = useState(false);
 
-  // Expense modal
-  const [showExpModal, setShowExpModal] = useState(false);
+  // Add Expense dialog
+  const [showExpDialog, setShowExpDialog] = useState(false);
   const [expName, setExpName] = useState('');
-  const [expEst, setExpEst] = useState<number | ''>('');
-  const [expAct, setExpAct] = useState<number | ''>('');
+  const [expEst, setExpEst] = useState('');
+  const [expAct, setExpAct] = useState('');
   const [expCatId, setExpCatId] = useState('');
   const [expVendor, setExpVendor] = useState('');
   const [expPaid, setExpPaid] = useState(false);
+  const [expError, setExpError] = useState<string | null>(null);
+  const [expSubmitting, setExpSubmitting] = useState(false);
 
-  const loadBudget = async () => {
+  // Delete confirmation dialog
+  const [deleteTarget, setDeleteTarget] = useState<{
+    type: 'category' | 'expense';
+    id: string;
+    name: string;
+  } | null>(null);
+  const [deleteSubmitting, setDeleteSubmitting] = useState(false);
+
+  const mutatingRef = useRef(false);
+
+  const loadBudget = useCallback(async () => {
     if (!activeEventId) return;
+    setLoading(true);
+    setLoadError(null);
     try {
       const [b, exps] = await Promise.all([
         api.getBudget(activeEventId),
         api.listExpenses(activeEventId),
       ]);
       setBudgetData(b);
-      setExpenses(exps);
-    } catch (err: any) {
-      console.error(err);
+      setExpenses(Array.isArray(exps) ? exps : []);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Failed to load budget data.';
+      setLoadError(msg);
+    } finally {
+      setLoading(false);
     }
-  };
+  }, [activeEventId]);
 
   useEffect(() => {
     loadBudget();
-  }, [activeEventId]);
+  }, [loadBudget]);
 
   const handleAddCategory = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!activeEventId || !catName.trim() || !catAmount) return;
+    if (!activeEventId || mutatingRef.current) return;
+    const amt = Number(catAmount);
+    if (!catName.trim()) {
+      setCatError('Enter a category name.');
+      return;
+    }
+    if (!Number.isFinite(amt) || amt < 0 || catAmount === '') {
+      setCatError('Enter a valid non-negative allocation amount.');
+      return;
+    }
+
+    setCatError(null);
+    mutatingRef.current = true;
+    setCatSubmitting(true);
     try {
       await api.createCategory(activeEventId, {
         name: catName.trim(),
-        allocated_amount: Number(catAmount),
+        allocated_amount: amt,
         is_mandatory: catMandatory,
         is_fixed: catFixed,
       });
-      setShowCatModal(false);
+      setShowCatDialog(false);
       setCatName('');
       setCatAmount('');
       setCatMandatory(false);
       setCatFixed(false);
+      showToast('Budget category added.', 'success');
       await loadBudget();
       refreshActiveEvent();
-    } catch (err: any) {
-      alert(err.message || 'Failed to add category');
-    }
-  };
-
-  const handleDeleteCategory = async (catId: string) => {
-    if (!activeEventId || !window.confirm('Delete category? All associated expenses will be deleted.')) return;
-    try {
-      await api.deleteCategory(activeEventId, catId);
-      await loadBudget();
-      refreshActiveEvent();
-    } catch (err: any) {
-      alert(err.message || 'Failed to delete category');
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Failed to add category.';
+      setCatError(msg);
+    } finally {
+      mutatingRef.current = false;
+      setCatSubmitting(false);
     }
   };
 
   const handleAddExpense = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!activeEventId || !expName.trim() || expEst === '') return;
+    if (!activeEventId || mutatingRef.current) return;
+    const est = Number(expEst);
+    if (!expName.trim()) {
+      setExpError('Enter an expense item name.');
+      return;
+    }
+    if (expEst === '' || !Number.isFinite(est) || est < 0) {
+      setExpError('Enter a valid non-negative estimated cost.');
+      return;
+    }
+    const act = expAct === '' ? undefined : Number(expAct);
+    if (act !== undefined && (!Number.isFinite(act) || act < 0)) {
+      setExpError('Actual cost must be zero or greater.');
+      return;
+    }
+
+    setExpError(null);
+    mutatingRef.current = true;
+    setExpSubmitting(true);
     try {
       await api.createExpense(activeEventId, {
         name: expName.trim(),
-        estimated_cost: Number(expEst),
-        actual_cost: expAct !== '' ? Number(expAct) : undefined,
+        estimated_cost: est,
+        actual_cost: act,
         category_id: expCatId || undefined,
         vendor_name: expVendor.trim() || undefined,
         is_paid: expPaid,
       });
-      setShowExpModal(false);
+      setShowExpDialog(false);
       setExpName('');
       setExpEst('');
       setExpAct('');
       setExpCatId('');
       setExpVendor('');
       setExpPaid(false);
+      showToast('Expense recorded.', 'success');
       await loadBudget();
       refreshActiveEvent();
-    } catch (err: any) {
-      alert(err.message || 'Failed to add expense');
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Failed to add expense.';
+      setExpError(msg);
+    } finally {
+      mutatingRef.current = false;
+      setExpSubmitting(false);
     }
   };
 
-  const handleDeleteExpense = async (expId: string) => {
-    if (!activeEventId || !window.confirm('Delete this expense?')) return;
+  const handleConfirmDelete = async () => {
+    if (!activeEventId || !deleteTarget || mutatingRef.current) return;
+    mutatingRef.current = true;
+    setDeleteSubmitting(true);
+    setActionError(null);
     try {
-      await api.deleteExpense(activeEventId, expId);
+      if (deleteTarget.type === 'category') {
+        await api.deleteCategory(activeEventId, deleteTarget.id);
+        showToast('Category deleted.', 'success');
+      } else {
+        await api.deleteExpense(activeEventId, deleteTarget.id);
+        showToast('Expense deleted.', 'success');
+      }
+      setDeleteTarget(null);
       await loadBudget();
       refreshActiveEvent();
-    } catch (err: any) {
-      alert(err.message || 'Failed to delete expense');
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Delete failed.';
+      setActionError(msg);
+      showToast(msg, 'error');
+      setDeleteTarget(null);
+    } finally {
+      mutatingRef.current = false;
+      setDeleteSubmitting(false);
     }
   };
 
-  const handleTogglePaid = async (exp: any) => {
-    if (!activeEventId) return;
+  const handleTogglePaid = async (exp: ExpenseRow) => {
+    if (!activeEventId || mutatingRef.current) return;
+    mutatingRef.current = true;
     setActionError(null);
     try {
       await api.updateExpense(activeEventId, exp.id, { is_paid: !exp.is_paid });
       await loadBudget();
       refreshActiveEvent();
-    } catch (err: any) {
-      setActionError(err.message || 'Failed to update expense payment status.');
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Failed to update expense status.';
+      setActionError(msg);
+      showToast(msg, 'error');
+    } finally {
+      mutatingRef.current = false;
     }
   };
 
   if (!activeEvent) {
     return (
-      <div className="p-8 max-w-5xl mx-auto text-center py-16">
-        <Wallet size={36} className="mx-auto text-gray-400 mb-2" />
-        <h3 className="text-lg font-bold text-[#17252B]">No event selected</h3>
-        <p className="text-xs text-gray-500 mt-1">Please select an event from the top navigation to view its budget.</p>
+      <div className={APP_CONTAINER_CLASS}>
+        <EmptyState
+          title="No active event selected"
+          description="Select an existing event or create one first to manage budget categories and track expenses."
+          action={
+            <div className="flex flex-wrap items-center justify-center gap-3">
+              <Button type="button" onClick={() => navigate('/planner')}>
+                Create event
+              </Button>
+              <Button type="button" variant="outline" onClick={() => navigate('/events')}>
+                View events
+              </Button>
+            </div>
+          }
+        />
       </div>
     );
   }
 
-  const categories = budgetData?.categories || [];
+  const categories: BudgetCategoryRow[] = budgetData?.categories || [];
   const totalBudget = activeEvent.total_budget || 0;
   const allocatedBudget = budgetData?.allocated_budget ?? 0;
   const actualExpenses = budgetData?.actual_expenses ?? 0;
-  const unallocatedBudget = budgetData?.unallocated_budget ?? Math.max(0, totalBudget - allocatedBudget);
-  const unspentBudget = budgetData?.unspent_budget ?? Math.max(0, totalBudget - actualExpenses);
-  const isOverAllocated = allocatedBudget > totalBudget;
+  const vendorCommitments = budgetData?.vendor_commitments ?? 0;
+  const unallocatedBudget = budgetData?.unallocated_budget ?? totalBudget - allocatedBudget;
+  const unspentBudget = budgetData?.unspent_budget ?? totalBudget - actualExpenses - vendorCommitments;
+  const cashRemaining = totalBudget - actualExpenses;
 
-  const chartData = categories.map((c: any) => ({
+  const isOverAllocated = allocatedBudget > totalBudget;
+  const isDeficit = unspentBudget < 0;
+  const allocatedPct = totalBudget > 0 ? Math.round((allocatedBudget / totalBudget) * 100) : 0;
+
+  const chartData = categories.map((c) => ({
+    id: c.id,
     name: c.name,
-    value: c.allocated_amount,
+    value: Number(c.allocated_amount) || 0,
+    pct: totalBudget > 0 ? Math.round(((Number(c.allocated_amount) || 0) / totalBudget) * 100) : 0,
   }));
 
   return (
-    <div className="p-8 max-w-7xl mx-auto space-y-6">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-black text-[#17252B] tracking-tight">Budget Management</h1>
-          <p className="text-xs font-semibold text-gray-500 mt-0.5">
-            Orchestrix AI deterministic allocation for {activeEvent.name}
-          </p>
-        </div>
-
-        <div className="flex items-center gap-2.5">
-          <button
-            type="button"
-            onClick={() => setShowCatModal(true)}
-            className="px-3.5 py-2 rounded-xl bg-white border border-gray-200 text-xs font-bold text-gray-700 hover:bg-gray-50 transition-colors flex items-center gap-1.5 shadow-2xs cursor-pointer"
-          >
-            <Plus size={14} />
-            <span>Add Category</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setShowExpModal(true)}
-            className="px-4 py-2 rounded-xl bg-[#164B3D] hover:bg-[#103D32] text-white text-xs font-bold transition-colors flex items-center gap-1.5 shadow-xs cursor-pointer"
-          >
-            <Plus size={14} />
-            <span>Add Expense</span>
-          </button>
-        </div>
-      </div>
-
-      {/* Overspending / Constraint Alert */}
-      {actionError && (
-        <div role="alert" className="p-4 bg-rose-50 border border-rose-200 rounded-2xl flex items-center justify-between gap-3 text-rose-700 text-xs">
-          <div className="flex items-center gap-2">
-            <AlertCircle size={16} className="shrink-0" />
-            <span>{actionError}</span>
+    <div className={`${APP_CONTAINER_CLASS} space-y-6`}>
+      <PageHeader
+        title="Budget"
+        subtitle={`Categories, mandatory constraints and recorded expenses for ${activeEvent.name}.`}
+        actions={
+          <div className="flex flex-wrap items-center gap-2.5">
+            <Button type="button" variant="outline" size="sm" onClick={() => setShowCatDialog(true)}>
+              <Plus size={14} aria-hidden="true" />
+              Add category
+            </Button>
+            <Button type="button" size="sm" onClick={() => setShowExpDialog(true)}>
+              <Plus size={14} aria-hidden="true" />
+              Add expense
+            </Button>
           </div>
-          <button type="button" onClick={() => setActionError(null)} className="font-bold underline cursor-pointer">
-            Dismiss
-          </button>
-        </div>
-      )}
-      {isOverAllocated && (
-        <div className="p-4 bg-rose-50 border border-rose-200 rounded-2xl flex items-center gap-3 text-rose-700">
-          <AlertCircle size={20} className="shrink-0" />
-          <div className="text-xs">
-            <span className="font-bold block">Over-allocation Constraint Detected:</span>
-            <span>Allocated amount ({formatINR(allocatedBudget)}) exceeds available event budget ({formatINR(totalBudget)}) by {formatINR(allocatedBudget - totalBudget)}.</span>
-          </div>
+        }
+      />
 
-        </div>
-      )}
+      {loadError && <ErrorState message={loadError} onRetry={loadBudget} />}
+      {actionError && <ErrorState message={actionError} />}
 
-      {/* 7 Distinct Budget Metrics Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
-        <div className="bg-white rounded-2xl border border-gray-100 p-4.5 shadow-xs">
-          <span className="text-[10px] font-bold uppercase tracking-wider text-gray-400">Total Budget</span>
-          <p className="text-xl font-black text-[#17252B] mt-1">{formatINR(totalBudget)}</p>
-          <p className="text-[10px] font-medium text-gray-500 mt-1.5">Authorized ceiling cap</p>
-        </div>
+      {loading && !budgetData ? (
+        <LoadingState message="Loading budget breakdown..." />
+      ) : (
+        <>
+          {/* Over-budget warnings */}
+          {(isOverAllocated || isDeficit) && (
+            <div
+              role="alert"
+              className="border-2 border-[#1F1A17] bg-[#FDE6E2] p-4 space-y-1 text-sm font-retro-body text-[#1F1A17]"
+            >
+              <p className="font-retro-mono text-xs font-bold uppercase text-[#D93A2B]">
+                Over-budget warning
+              </p>
+              {isOverAllocated && (
+                <p>
+                  Allocated categories total {formatINR(allocatedBudget)}, which exceeds your{' '}
+                  {formatINR(totalBudget)} ceiling by {formatINR(allocatedBudget - totalBudget)}.
+                </p>
+              )}
+              {isDeficit && (
+                <p>
+                  Actual spend plus confirmed vendor commitments leave a {formatINR(unspentBudget)} deficit against the ceiling.
+                </p>
+              )}
+            </div>
+          )}
 
-        <div className="bg-white rounded-2xl border border-gray-100 p-4.5 shadow-xs">
-          <span className="text-[10px] font-bold uppercase tracking-wider text-gray-400">Allocated Budget</span>
-          <p className="text-xl font-black text-[#164B3D] mt-1">{formatINR(allocatedBudget)}</p>
-          <p className="text-[10px] font-medium text-[#164B3D]/80 mt-1.5">
-            {Math.round((allocatedBudget / (totalBudget || 1)) * 100)}% of ceiling cap
-          </p>
-        </div>
+          {/* 1. Summary First: Ceiling, Allocated, Spent, Remaining */}
+          <Card className="p-5 sm:p-6 space-y-4">
+            <div className="flex flex-wrap items-baseline justify-between gap-2 pb-3 border-b-2 border-[#1F1A17]">
+              <h2 className="font-pixel text-[22px] font-bold text-[#1F1A17] leading-none">
+                Budget summary
+              </h2>
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 font-retro-mono text-xs text-[#4D433C]">
+                <span>
+                  Unallocated:{' '}
+                  <strong className={unallocatedBudget < 0 ? 'text-[#D93A2B]' : 'text-[#1F1A17]'}>
+                    {formatINR(unallocatedBudget)}
+                  </strong>
+                </span>
+                <span>
+                  Vendor commitments: <strong className="text-[#1F1A17]">{formatINR(vendorCommitments)}</strong>
+                </span>
+              </div>
+            </div>
 
-        <div className="bg-white rounded-2xl border border-gray-100 p-4.5 shadow-xs">
-          <span className="text-[10px] font-bold uppercase tracking-wider text-gray-400">Unallocated Budget</span>
-          <p className={`text-xl font-black mt-1 ${unallocatedBudget < 0 ? 'text-rose-600' : 'text-[#52B9A3]'}`}>
-            {formatINR(unallocatedBudget)}
-          </p>
-          <p className="text-[10px] font-medium text-gray-500 mt-1.5">Available to assign</p>
-        </div>
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+              <div className="space-y-1">
+                <span className="font-retro-mono text-[11px] font-bold uppercase text-[#4D433C] block">
+                  Ceiling
+                </span>
+                <p className="font-retro-mono text-xl sm:text-2xl font-bold text-[#1F1A17]">
+                  {formatINR(totalBudget)}
+                </p>
+                <p className="font-retro-body text-xs text-[#4D433C]">Authorized budget cap</p>
+              </div>
 
-        <div className="bg-white rounded-2xl border border-gray-100 p-4.5 shadow-xs">
-          <span className="text-[10px] font-bold uppercase tracking-wider text-gray-400">Actual Spending</span>
-          <p className="text-xl font-black text-emerald-600 mt-1">{formatINR(actualExpenses)}</p>
-          <p className="text-[10px] font-medium text-emerald-600/80 mt-1.5">
-            {expenses.length} Recorded expense items
-          </p>
-        </div>
+              <div className="space-y-1">
+                <span className="font-retro-mono text-[11px] font-bold uppercase text-[#4D433C] block">
+                  Allocated
+                </span>
+                <p className={`font-retro-mono text-xl sm:text-2xl font-bold ${isOverAllocated ? 'text-[#D93A2B]' : 'text-[#1F1A17]'}`}>
+                  {formatINR(allocatedBudget)}
+                </p>
+                <p className="font-retro-body text-xs text-[#4D433C]">
+                  {allocatedPct}% of ceiling
+                </p>
+              </div>
 
-        <div className="bg-white rounded-2xl border border-gray-100 p-4.5 shadow-xs">
-          <span className="text-[10px] font-bold uppercase tracking-wider text-gray-400">Available After Commitments</span>
-          <p className={`text-xl font-black mt-1 ${unspentBudget >= 0 ? 'text-[#164B3D]' : 'text-rose-600'}`}>
-            {formatINR(unspentBudget)}
-          </p>
-          <p className="text-[10px] font-medium text-gray-500 mt-1.5">
-            Budget remaining after spending and confirmed vendor commitments
-          </p>
-        </div>
+              <div className="space-y-1">
+                <span className="font-retro-mono text-[11px] font-bold uppercase text-[#4D433C] block">
+                  Spent
+                </span>
+                <p className="font-retro-mono text-xl sm:text-2xl font-bold text-[#1F1A17]">
+                  {formatINR(actualExpenses)}
+                </p>
+                <p className="font-retro-body text-xs text-[#4D433C]">
+                  {expenses.length} recorded item{expenses.length === 1 ? '' : 's'}
+                </p>
+              </div>
 
-        {/* Vendor Commitments */}
-        <div className="bg-white rounded-2xl border border-gray-100 p-4.5 shadow-xs">
-          <span className="text-[10px] font-bold uppercase tracking-wider text-gray-400">Confirmed Vendor Commitments</span>
-          <p className="text-xl font-black text-orange-600 mt-1">{formatINR(budgetData?.vendor_commitments ?? 0)}</p>
-          <p className="text-[10px] font-medium text-gray-500 mt-1.5">Unpaid confirmed vendors</p>
-        </div>
+              <div className="space-y-1">
+                <span className="font-retro-mono text-[11px] font-bold uppercase text-[#4D433C] block">
+                  Remaining
+                </span>
+                <p className={`font-retro-mono text-xl sm:text-2xl font-bold ${isDeficit ? 'text-[#D93A2B]' : 'text-[#1F1A17]'}`}>
+                  {formatINR(unspentBudget)}
+                </p>
+                <p className="font-retro-body text-xs text-[#4D433C]">
+                  Cash left: {formatINR(cashRemaining)}
+                </p>
+              </div>
+            </div>
+          </Card>
 
-        {/* Cash Remaining */}
-<div className="bg-white rounded-2xl border border-gray-100 p-4.5 shadow-xs">
-  <span className="text-[10px] font-bold uppercase tracking-wider text-gray-400">Cash Remaining</span>
-  <p className={`text-xl font-black mt-1 ${totalBudget - actualExpenses >= 0 ? 'text-[#17252B]' : 'text-rose-600'}`}>{formatINR(totalBudget - actualExpenses)}</p>
-  <p className="text-[10px] font-medium text-gray-500 mt-1.5">Cash balance after actual spending</p>
-</div>
-
-{/* Total Spent + Committed */}
-        <div className="bg-white rounded-2xl border border-gray-100 p-4.5 shadow-xs">
-          <span className="text-[10px] font-bold uppercase tracking-wider text-gray-400">Total Spent + Committed</span>
-          <p className="text-xl font-black text-[#17252B] mt-1">{formatINR(budgetData?.total_exposure ?? 0)}</p>
-          <p className="text-[10px] font-medium text-gray-500 mt-1.5">Actual + vendor commitments</p>
-        </div>
-      </div>
-
-      {/* Grid: Categories & Visualization */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        {/* Left 7 cols: Categories table */}
-        <div className="lg:col-span-7 bg-white rounded-3xl border border-gray-100 p-6 shadow-xs space-y-4">
-          <div className="flex items-center justify-between pb-2 border-b border-gray-100">
-            <h3 className="text-sm font-bold text-[#17252B]">Allocated Categories</h3>
-            <span className="text-xs text-gray-400 font-semibold">{categories.length} Categories</span>
-          </div>
-
-
-          <div className="divide-y divide-gray-50">
-            {categories.map((cat: any) => {
-              const pct = Math.round((cat.allocated_amount / (totalBudget || 1)) * 100);
-              return (
-                <div key={cat.id} className="py-3.5 flex items-center justify-between gap-4">
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-2">
-                      <span className="text-[13px] font-bold text-[#17252B] truncate">{cat.name}</span>
-                      {cat.is_mandatory && (
-                        <span className="text-[10px] bg-rose-50 text-rose-700 font-bold px-1.5 py-0.5 rounded-full uppercase">
-                          Mandatory
-                        </span>
-                      )}
-                      {cat.is_fixed && (
-                        <span className="text-[10px] bg-[#E5EFE8] text-[#164B3D] font-bold px-1.5 py-0.5 rounded-full uppercase">
-                          Fixed
-                        </span>
-                      )}
-                    </div>
-
-                    {/* Progress Bar */}
-                    <div className="w-full bg-[#E5EFE8] h-1.5 rounded-full mt-2 overflow-hidden">
-                      <div className="bg-[#164B3D] h-full rounded-full" style={{ width: `${Math.min(pct, 100)}%` }} />
-                    </div>
-
-                  </div>
-
-
-                  <div className="text-right shrink-0">
-                    <span className="text-sm font-bold text-[#17252B] block">{formatINR(cat.allocated_amount)}</span>
-                    <span className="text-[11px] text-gray-400 font-medium">{pct}% of budget</span>
-                  </div>
-
-
-                  <button
-                    type="button"
-                    onClick={() => handleDeleteCategory(cat.id)}
-                    className="text-gray-300 hover:text-rose-600 transition-colors p-1"
-                    title="Delete category"
-                  >
-                    <Trash2 size={14} />
-                  </button>
+          {/* 2. Categories Table & Distribution Chart with Text Alternative */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            <Card className="lg:col-span-7 p-5 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b-2 border-[#1F1A17]">
+                <div>
+                  <h2 className="font-pixel text-[22px] font-bold text-[#1F1A17] leading-none">
+                    Categories ({categories.length})
+                  </h2>
+                  <p className="font-retro-mono text-xs text-[#4D433C] mt-1">
+                    {unallocatedBudget > 0
+                      ? `${formatINR(unallocatedBudget)} unallocated below ceiling`
+                      : unallocatedBudget < 0
+                      ? `Over-allocated by ${formatINR(Math.abs(unallocatedBudget))}`
+                      : 'Fully allocated against ceiling'}
+                  </p>
                 </div>
+                <Button type="button" variant="outline" size="sm" onClick={() => setShowCatDialog(true)}>
+                  Add category
+                </Button>
+              </div>
 
-              );
-            })}
+              {categories.length === 0 ? (
+                <EmptyState
+                  title="No budget categories yet"
+                  description="Add categories to divide your event budget ceiling and mark mandatory expenses."
+                  action={
+                    <Button type="button" size="sm" onClick={() => setShowCatDialog(true)}>
+                      Add first category
+                    </Button>
+                  }
+                />
+              ) : (
+                <>
+                  {/* Mobile stacked category list */}
+                  <ul className="md:hidden divide-y divide-[#1F1A17]/20">
+                    {categories.map((cat) => {
+                      const pct =
+                        totalBudget > 0
+                          ? Math.min(100, Math.max(0, Math.round((cat.allocated_amount / totalBudget) * 100)))
+                          : 0;
+                      const spent = Number(cat.actual_spent ?? 0);
+                      return (
+                        <li key={cat.id} className="py-3 first:pt-0 last:pb-0 space-y-2">
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0 space-y-1">
+                              <p className="font-retro-body text-sm font-bold text-[#1F1A17] break-words">
+                                {cat.name}
+                              </p>
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                {cat.is_mandatory && (
+                                  <Badge variant="destructive" font="mono">
+                                    Mandatory
+                                  </Badge>
+                                )}
+                                {cat.is_fixed && (
+                                  <Badge variant="secondary" font="mono">
+                                    Fixed
+                                  </Badge>
+                                )}
+                                {!cat.is_mandatory && !cat.is_fixed && (
+                                  <Badge variant="outline" font="mono">
+                                    Variable
+                                  </Badge>
+                                )}
+                              </div>
+                            </div>
+
+                            <button
+                              type="button"
+                              aria-label={`Delete ${cat.name}`}
+                              onClick={() =>
+                                setDeleteTarget({ type: 'category', id: cat.id, name: cat.name })
+                              }
+                              className="p-1.5 border-2 border-[#1F1A17] bg-[#F3E9D7] text-[#1F1A17] hover:bg-[#D93A2B] hover:text-[#FBF5E9] cursor-pointer shrink-0"
+                            >
+                              <Trash2 size={14} aria-hidden="true" />
+                            </button>
+                          </div>
+
+                          <div className="grid grid-cols-2 gap-2 font-retro-mono text-xs">
+                            <div>
+                              <span className="text-[10px] uppercase text-[#4D433C] block">Allocated</span>
+                              <span className="font-bold text-[#1F1A17]">
+                                {formatINR(cat.allocated_amount)} ({pct}%)
+                              </span>
+                            </div>
+                            <div>
+                              <span className="text-[10px] uppercase text-[#4D433C] block">Spent</span>
+                              <span className="text-[#1F1A17]">{formatINR(spent)}</span>
+                            </div>
+                          </div>
+
+                          <Progress
+                            value={pct}
+                            variant="retro"
+                            progressBg={cat.allocated_amount > totalBudget ? 'bg-[#D93A2B]' : 'bg-[#FF6B35]'}
+                            aria-label={`${cat.name}: ${pct}%`}
+                          />
+                        </li>
+                      );
+                    })}
+                  </ul>
+
+                  {/* Desktop category table */}
+                  <div className="hidden md:block">
+                    <Table>
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead>Category</TableHead>
+                          <TableHead>Rule</TableHead>
+                          <TableHead className="text-right">Allocated</TableHead>
+                          <TableHead className="text-right">Spent</TableHead>
+                          <TableHead>Share</TableHead>
+                          <TableHead className="text-right">Remove</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {categories.map((cat) => {
+                          const pct =
+                            totalBudget > 0
+                              ? Math.min(100, Math.max(0, Math.round((cat.allocated_amount / totalBudget) * 100)))
+                              : 0;
+                          const spent = Number(cat.actual_spent ?? 0);
+                          return (
+                            <TableRow key={cat.id}>
+                              <TableCell className="font-bold">{cat.name}</TableCell>
+                              <TableCell>
+                                <div className="flex flex-wrap gap-1">
+                                  {cat.is_mandatory && (
+                                    <Badge variant="destructive" font="mono">
+                                      Mandatory
+                                    </Badge>
+                                  )}
+                                  {cat.is_fixed && (
+                                    <Badge variant="secondary" font="mono">
+                                      Fixed
+                                    </Badge>
+                                  )}
+                                  {!cat.is_mandatory && !cat.is_fixed && (
+                                    <Badge variant="outline" font="mono">
+                                      Variable
+                                    </Badge>
+                                  )}
+                                </div>
+                              </TableCell>
+                              <TableCell className="text-right font-retro-mono font-bold whitespace-nowrap">
+                                {formatINR(cat.allocated_amount)}
+                              </TableCell>
+                              <TableCell className="text-right font-retro-mono whitespace-nowrap">
+                                {formatINR(spent)}
+                              </TableCell>
+                              <TableCell className="min-w-28">
+                                <div className="space-y-1">
+                                  <Progress
+                                    value={pct}
+                                    variant="retro"
+                                    progressBg={cat.allocated_amount > totalBudget ? 'bg-[#D93A2B]' : 'bg-[#FF6B35]'}
+                                    aria-label={`${cat.name}: ${pct}%`}
+                                  />
+                                  <span className="font-retro-mono text-[11px] text-[#4D433C] block">
+                                    {pct}% of cap
+                                  </span>
+                                </div>
+                              </TableCell>
+                              <TableCell className="text-right">
+                                <button
+                                  type="button"
+                                  aria-label={`Delete ${cat.name}`}
+                                  onClick={() =>
+                                    setDeleteTarget({ type: 'category', id: cat.id, name: cat.name })
+                                  }
+                                  className="p-1.5 border-2 border-[#1F1A17] bg-[#F3E9D7] text-[#1F1A17] hover:bg-[#D93A2B] hover:text-[#FBF5E9] cursor-pointer"
+                                >
+                                  <Trash2 size={14} aria-hidden="true" />
+                                </button>
+                              </TableCell>
+                            </TableRow>
+                          );
+                        })}
+                      </TableBody>
+                    </Table>
+                  </div>
+                </>
+              )}
+            </Card>
+
+            {/* Chart + Explicit Text Alternative */}
+            <Card className="lg:col-span-5 p-5 space-y-4">
+              <div className="pb-3 border-b-2 border-[#1F1A17]">
+                <h2 className="font-pixel text-[22px] font-bold text-[#1F1A17] leading-none">
+                  Allocation chart
+                </h2>
+                <p className="font-retro-body text-xs text-[#4D433C] mt-1">
+                  Visual distribution with exact rupee and share text breakdown below.
+                </p>
+              </div>
+
+              {chartData.length === 0 ? (
+                <p className="font-retro-body text-sm text-[#4D433C] py-8 text-center">
+                  No category allocations to chart yet.
+                </p>
+              ) : (
+                <>
+                  <div className="h-56 w-full" aria-hidden="true">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <PieChart>
+                        <Pie
+                          data={chartData}
+                          cx="50%"
+                          cy="50%"
+                          innerRadius={48}
+                          outerRadius={80}
+                          paddingAngle={2}
+                          dataKey="value"
+                          stroke="#1F1A17"
+                          strokeWidth={2}
+                          isAnimationActive={false}
+                        >
+                          {chartData.map((entry, idx) => (
+                            <Cell
+                              key={entry.id}
+                              fill={CHART_COLORS[idx % CHART_COLORS.length]}
+                            />
+                          ))}
+                        </Pie>
+                        <Tooltip formatter={(val: any) => formatINR(Number(val))} />
+                      </PieChart>
+                    </ResponsiveContainer>
+                  </div>
+
+                  {/* Text alternative for chart data */}
+                  <div role="region" aria-label="Budget share text breakdown" className="border-t-2 border-[#1F1A17] pt-3 space-y-2">
+                    <p className="font-retro-mono text-[11px] font-bold uppercase text-[#1F1A17]">
+                      Share breakdown (text summary)
+                    </p>
+                    <ul className="divide-y divide-[#1F1A17]/20">
+                      {chartData.map((item, idx) => (
+                        <li
+                          key={item.id}
+                          className="py-1.5 flex items-center justify-between gap-2 text-xs"
+                        >
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span
+                              aria-hidden="true"
+                              className="w-3 h-3 border border-[#1F1A17] shrink-0"
+                              style={{ backgroundColor: CHART_COLORS[idx % CHART_COLORS.length] }}
+                            />
+                            <span className="font-retro-body font-medium text-[#1F1A17] break-words">
+                              {item.name}
+                            </span>
+                          </div>
+                          <span className="font-retro-mono font-bold text-[#1F1A17] shrink-0 whitespace-nowrap">
+                            {formatINR(item.value)} ({item.pct}%)
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                </>
+              )}
+            </Card>
           </div>
 
-        </div>
+          {/* 3. Recorded Expenses */}
+          <Card className="p-5 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b-2 border-[#1F1A17]">
+              <div>
+                <h2 className="font-pixel text-[22px] font-bold text-[#1F1A17] leading-none">
+                  Expenses ({expenses.length})
+                </h2>
+                <p className="font-retro-body text-xs text-[#4D433C] mt-1">
+                  Track quoted vs actual bills and mark disbursements paid.
+                </p>
+              </div>
+              <Button type="button" variant="outline" size="sm" onClick={() => setShowExpDialog(true)}>
+                Add expense
+              </Button>
+            </div>
 
-        {/* Right 5 cols: Category Recharts Pie */}
-        <div className="lg:col-span-5 bg-white rounded-3xl border border-gray-100 p-6 shadow-xs flex flex-col justify-between">
-          <div className="flex items-center justify-between pb-2 border-b border-gray-100">
-            <h3 className="text-sm font-bold text-[#17252B]">Budget Distribution</h3>
-            <PieIcon size={16} className="text-gray-400" />
-          </div>
-
-
-          <div className="h-64 w-full">
-            {chartData.length > 0 ? (
-              <ResponsiveContainer width="100%" height="100%">
-                <PieChart>
-                  <Pie
-                    data={chartData}
-                    cx="50%"
-                    cy="50%"
-                    innerRadius={55}
-                    outerRadius={85}
-                    paddingAngle={3}
-                    dataKey="value"
-                  >
-                    {chartData.map((_item: { name: string; value: number }, index: number) => (
-                      <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
-                    ))}
-                  </Pie>
-                  <Tooltip formatter={(value: any) => formatINR(Number(value))} />
-                </PieChart>
-              </ResponsiveContainer>
+            {expenses.length === 0 ? (
+              <EmptyState
+                title="No expenses recorded yet"
+                description="Add vendor invoices or receipts here to track actual spending against your budget ceiling."
+                action={
+                  <Button type="button" size="sm" onClick={() => setShowExpDialog(true)}>
+                    Add first expense
+                  </Button>
+                }
+              />
             ) : (
-              <div className="h-full flex items-center justify-center text-xs text-gray-400">
-                No categories to display
-              </div>
+              <>
+                <ul className="md:hidden divide-y divide-[#1F1A17]/20">
+                  {expenses.map((exp) => (
+                    <li key={exp.id} className="py-3 first:pt-0 last:pb-0 space-y-2">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="font-retro-body text-sm font-bold text-[#1F1A17] break-words">
+                            {exp.name}
+                          </p>
+                          <p className="font-retro-mono text-xs text-[#4D433C]">
+                            Vendor: {exp.vendor_name || 'Unassigned'}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          aria-label={`Delete ${exp.name}`}
+                          onClick={() =>
+                            setDeleteTarget({ type: 'expense', id: exp.id, name: exp.name })
+                          }
+                          className="p-1.5 border-2 border-[#1F1A17] bg-[#F3E9D7] text-[#1F1A17] hover:bg-[#D93A2B] hover:text-[#FBF5E9] cursor-pointer shrink-0"
+                        >
+                          <Trash2 size={14} aria-hidden="true" />
+                        </button>
+                      </div>
 
-            )}
-          </div>
-
-
-          <div className="text-center pt-2 border-t border-gray-100">
-            <p className="text-xs text-gray-500 font-medium">
-              Orchestrix AI preserves mandatory budget items and proportionally scales variable allocations.
-            </p>
-          </div>
-
-        </div>
-      </div>
-
-      {/* Expenses List */}
-      <div className="bg-white rounded-3xl border border-gray-100 p-6 shadow-xs space-y-4">
-        <div className="flex items-center justify-between pb-2 border-b border-gray-100">
-          <div>
-            <h3 className="text-sm font-bold text-[#17252B]">Expense Tracker</h3>
-            <p className="text-xs text-gray-500">Record line-item vendor bills and paid disbursements</p>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => setShowExpModal(true)}
-            className="text-xs font-bold text-[#164B3D] hover:text-[#103D32] cursor-pointer"
-          >
-            + Add Expense
-          </button>
-        </div>
-
-        {expenses.length === 0 ? (
-          <div className="text-center py-8 text-xs text-gray-400">
-            No expenses recorded yet. Click "Add Expense" to track actual bills.
-          </div>
-
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead>
-                <tr className="border-b border-gray-100 text-[11px] font-bold uppercase tracking-wider text-gray-400">
-                  <th className="pb-3 font-semibold">Expense Item</th>
-                  <th className="pb-3 font-semibold">Vendor</th>
-                  <th className="pb-3 font-semibold">Estimated Cost</th>
-                  <th className="pb-3 font-semibold">Actual Cost</th>
-                  <th className="pb-3 font-semibold">Status</th>
-                  <th className="pb-3 font-semibold text-right">Action</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-gray-50">
-                {expenses.map((exp) => (
-                  <tr key={exp.id} className="hover:bg-gray-50/70 transition-colors">
-                    <td className="py-3 font-bold text-[#17252B]">{exp.name}</td>
-                    <td className="py-3 text-gray-500 font-medium">{exp.vendor_name || '—'}</td>
-                    <td className="py-3 font-medium text-gray-600">{formatINR(exp.estimated_cost)}</td>
-                    <td className="py-3 font-bold text-[#17252B]">{exp.actual_cost ? formatINR(exp.actual_cost) : '—'}</td>
-                    <td className="py-3">
-                      <button
-                        type="button"
-                        onClick={() => handleTogglePaid(exp)}
-                        className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full font-bold uppercase text-[10px] transition-colors cursor-pointer ${
-                          exp.is_paid ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'
-                        }`}
-                      >
-                        {exp.is_paid ? <Check size={11} /> : <X size={11} />}
-                        {exp.is_paid ? 'Paid' : 'Pending'}
-                      </button>
-                    </td>
-                    <td className="py-3 text-right">
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteExpense(exp.id)}
-                        className="text-gray-300 hover:text-rose-600 transition-colors"
-                      >
-                        <Trash2 size={14} />
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-
-        )}
-      </div>
-
-      {/* Modal: Add Category */}
-      {showCatModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4">
-          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-gray-100">
-            <h3 className="text-base font-bold text-[#17252B] mb-4">Add Budget Category</h3>
-            <form onSubmit={handleAddCategory} className="space-y-4">
-              <div>
-                <label className="block text-xs font-bold text-gray-700 uppercase mb-1">Category Name *</label>
-                <input
-                  type="text"
-                  required
-                  placeholder="e.g. Photography & Video"
-                  value={catName}
-                  onChange={(e) => setCatName(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl border border-gray-200 text-xs focus:outline-none focus:border-[#52B9A3] focus:ring-1 focus:ring-[#52B9A3]/30"
-                />
-              </div>
-
-
-              <div>
-                <label className="block text-xs font-bold text-gray-700 uppercase mb-1">Allocated Amount (₹) *</label>
-                <input
-                  type="number"
-                  min="0"
-                  required
-                  value={catAmount}
-                  onChange={(e) => setCatAmount(e.target.value === '' ? '' : Number(e.target.value))}
-                  className="w-full px-3 py-2 rounded-xl border border-gray-200 text-xs focus:outline-none focus:border-[#52B9A3] focus:ring-1 focus:ring-[#52B9A3]/30"
-                />
-              </div>
-
-
-              <div className="space-y-2 pt-1">
-                <label className="flex items-center gap-2 cursor-pointer text-xs font-medium text-gray-700">
-                  <input
-                    type="checkbox"
-                    checked={catMandatory}
-                    onChange={(e) => setCatMandatory(e.target.checked)}
-                    className="w-4 h-4 rounded accent-[#164B3D] focus:ring-[#52B9A3]"
-                  />
-                  <span>Mandatory Expense (Cannot be eliminated during replanning)</span>
-                </label>
-                <label className="flex items-center gap-2 cursor-pointer text-xs font-medium text-gray-700">
-                  <input
-                    type="checkbox"
-                    checked={catFixed}
-                    onChange={(e) => setCatFixed(e.target.checked)}
-                    className="w-4 h-4 rounded accent-[#164B3D] focus:ring-[#52B9A3]"
-                  />
-                  <span>Fixed Price (Cannot be silently reduced by optimization)</span>
-                </label>
-              </div>
-
-
-              <div className="flex justify-end gap-2 pt-2 border-t border-gray-100">
-                <button
-                  type="button"
-                  onClick={() => setShowCatModal(false)}
-                  className="px-3 py-2 rounded-xl text-xs font-bold text-gray-600 hover:bg-gray-50"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="px-4 py-2 rounded-xl bg-[#164B3D] text-white text-xs font-bold hover:bg-[#103D32]"
-                >
-                  Save Category
-                </button>
-              </div>
-
-            </form>
-          </div>
-
-        </div>
-      )}
-
-      {/* Modal: Add Expense */}
-      {showExpModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4">
-          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-gray-100">
-            <h3 className="text-base font-bold text-[#17252B] mb-4">Add Expense Item</h3>
-            <form onSubmit={handleAddExpense} className="space-y-4">
-              <div>
-                <label className="block text-xs font-bold text-gray-700 uppercase mb-1">Expense Name *</label>
-                <input
-                  type="text"
-                  required
-                  placeholder="e.g. Stage lighting & PA deposit"
-                  value={expName}
-                  onChange={(e) => setExpName(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl border border-gray-200 text-xs focus:outline-none focus:border-[#52B9A3] focus:ring-1 focus:ring-[#52B9A3]/30"
-                />
-              </div>
-
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-bold text-gray-700 uppercase mb-1">Estimated Cost (₹) *</label>
-                  <input
-                    type="number"
-                    min="0"
-                    required
-                    value={expEst}
-                    onChange={(e) => setExpEst(e.target.value === '' ? '' : Number(e.target.value))}
-                    className="w-full px-3 py-2 rounded-xl border border-gray-200 text-xs focus:outline-none focus:border-[#52B9A3] focus:ring-1 focus:ring-[#52B9A3]/30"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-gray-700 uppercase mb-1">Actual Cost (₹)</label>
-                  <input
-                    type="number"
-                    min="0"
-                    value={expAct}
-                    onChange={(e) => setExpAct(e.target.value === '' ? '' : Number(e.target.value))}
-                    className="w-full px-3 py-2 rounded-xl border border-gray-200 text-xs focus:outline-none focus:border-[#52B9A3] focus:ring-1 focus:ring-[#52B9A3]/30"
-                  />
-                </div>
-
-              </div>
-
-
-              <div>
-                <label className="block text-xs font-bold text-gray-700 uppercase mb-1">Category</label>
-                <select
-                  value={expCatId}
-                  onChange={(e) => setExpCatId(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl border border-gray-200 text-xs focus:outline-none focus:border-[#52B9A3] focus:ring-1 focus:ring-[#52B9A3]/30 bg-white"
-                >
-                  <option value="">No category</option>
-                  {categories.map((c: any) => (
-                    <option key={c.id} value={c.id}>{c.name}</option>
+                      <div className="flex flex-wrap items-center justify-between gap-2 font-retro-mono text-xs">
+                        <div>
+                          <span className="text-[#4D433C]">Est: </span>
+                          <strong>{formatINR(exp.estimated_cost)}</strong>
+                          {exp.actual_cost !== null && exp.actual_cost !== undefined && (
+                            <>
+                              <span className="text-[#4D433C]"> · Actual: </span>
+                              <strong>{formatINR(exp.actual_cost)}</strong>
+                            </>
+                          )}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleTogglePaid(exp)}
+                          className={`border-2 border-[#1F1A17] px-2.5 py-1 font-retro-mono text-xs font-bold uppercase cursor-pointer ${
+                            exp.is_paid ? 'bg-[#A8D5A2] text-[#1F1A17]' : 'bg-[#EADEC9] text-[#1F1A17]'
+                          }`}
+                        >
+                          {exp.is_paid ? 'Paid' : 'Pending'}
+                        </button>
+                      </div>
+                    </li>
                   ))}
-                </select>
-              </div>
+                </ul>
 
+                <div className="hidden md:block">
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Expense</TableHead>
+                        <TableHead>Vendor</TableHead>
+                        <TableHead className="text-right">Estimated</TableHead>
+                        <TableHead className="text-right">Actual</TableHead>
+                        <TableHead>Status</TableHead>
+                        <TableHead className="text-right">Remove</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {expenses.map((exp) => (
+                        <TableRow key={exp.id}>
+                          <TableCell className="font-bold">{exp.name}</TableCell>
+                          <TableCell className="text-[#4D433C]">
+                            {exp.vendor_name || 'Unassigned'}
+                          </TableCell>
+                          <TableCell className="text-right font-retro-mono whitespace-nowrap">
+                            {formatINR(exp.estimated_cost)}
+                          </TableCell>
+                          <TableCell className="text-right font-retro-mono font-bold whitespace-nowrap">
+                            {exp.actual_cost !== null && exp.actual_cost !== undefined
+                              ? formatINR(exp.actual_cost)
+                              : 'Not recorded'}
+                          </TableCell>
+                          <TableCell>
+                            <button
+                              type="button"
+                              onClick={() => handleTogglePaid(exp)}
+                              className={`border-2 border-[#1F1A17] px-2.5 py-1 font-retro-mono text-xs font-bold uppercase cursor-pointer ${
+                                exp.is_paid ? 'bg-[#A8D5A2] text-[#1F1A17]' : 'bg-[#EADEC9] text-[#1F1A17]'
+                              }`}
+                            >
+                              {exp.is_paid ? 'Paid' : 'Pending'}
+                            </button>
+                          </TableCell>
+                          <TableCell className="text-right">
+                            <button
+                              type="button"
+                              aria-label={`Delete ${exp.name}`}
+                              onClick={() =>
+                                setDeleteTarget({ type: 'expense', id: exp.id, name: exp.name })
+                              }
+                              className="p-1.5 border-2 border-[#1F1A17] bg-[#F3E9D7] text-[#1F1A17] hover:bg-[#D93A2B] hover:text-[#FBF5E9] cursor-pointer"
+                            >
+                              <Trash2 size={14} aria-hidden="true" />
+                            </button>
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </div>
+              </>
+            )}
+          </Card>
+        </>
+      )}
 
-              <div>
-                <label className="block text-xs font-bold text-gray-700 uppercase mb-1">Vendor Name (Optional)</label>
-                <input
-                  type="text"
-                  placeholder="e.g. Skyline AV Systems"
-                  value={expVendor}
-                  onChange={(e) => setExpVendor(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl border border-gray-200 text-xs focus:outline-none focus:border-[#52B9A3] focus:ring-1 focus:ring-[#52B9A3]/30"
-                />
-              </div>
+      {/* Dialog: Add Category */}
+      <Dialog
+        open={showCatDialog}
+        onClose={() => {
+          setShowCatDialog(false);
+          setCatError(null);
+        }}
+        title="Add budget category"
+        description="Define a spending bucket and mark whether it is protected during replanning."
+      >
+        <form noValidate onSubmit={handleAddCategory} className="space-y-4">
+          {catError && <ErrorState message={catError} />}
 
-
-              <div>
-                <label className="flex items-center gap-2 cursor-pointer text-xs font-medium text-gray-700">
-                  <input
-                    type="checkbox"
-                    checked={expPaid}
-                    onChange={(e) => setExpPaid(e.target.checked)}
-                    className="w-4 h-4 rounded accent-[#164B3D] focus:ring-[#52B9A3]"
-                  />
-                  <span>Mark as Paid</span>
-                </label>
-              </div>
-
-
-              <div className="flex justify-end gap-2 pt-2 border-t border-gray-100">
-                <button
-                  type="button"
-                  onClick={() => setShowExpModal(false)}
-                  className="px-3 py-2 rounded-xl text-xs font-bold text-gray-600 hover:bg-gray-50"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="px-4 py-2 rounded-xl bg-[#164B3D] text-white text-xs font-bold hover:bg-[#103D32]"
-                >
-                  Save Expense
-                </button>
-              </div>
-
-            </form>
+          <div className="space-y-1.5">
+            <label
+              htmlFor="budget-cat-name"
+              className="block font-retro-mono text-xs font-bold uppercase text-[#1F1A17]"
+            >
+              Category name
+            </label>
+            <Input
+              id="budget-cat-name"
+              type="text"
+              placeholder="Photography and video"
+              value={catName}
+              disabled={catSubmitting}
+              onChange={(e) => {
+                setCatName(e.target.value);
+                setCatError(null);
+              }}
+            />
           </div>
 
+          <div className="space-y-1.5">
+            <label
+              htmlFor="budget-cat-amount"
+              className="block font-retro-mono text-xs font-bold uppercase text-[#1F1A17]"
+            >
+              Allocated amount (INR ₹)
+            </label>
+            <Input
+              id="budget-cat-amount"
+              type="number"
+              min="0"
+              value={catAmount}
+              disabled={catSubmitting}
+              onChange={(e) => {
+                setCatAmount(e.target.value);
+                setCatError(null);
+              }}
+            />
+          </div>
+
+          <div className="space-y-2 pt-1">
+            <label className="flex items-center gap-2 cursor-pointer font-retro-body text-xs font-medium text-[#1F1A17]">
+              <input
+                type="checkbox"
+                checked={catMandatory}
+                disabled={catSubmitting}
+                onChange={(e) => setCatMandatory(e.target.checked)}
+                className="w-4 h-4 accent-[#FF6B35]"
+              />
+              <span>Mandatory expense (cannot be dropped during replanning)</span>
+            </label>
+            <label className="flex items-center gap-2 cursor-pointer font-retro-body text-xs font-medium text-[#1F1A17]">
+              <input
+                type="checkbox"
+                checked={catFixed}
+                disabled={catSubmitting}
+                onChange={(e) => setCatFixed(e.target.checked)}
+                className="w-4 h-4 accent-[#FF6B35]"
+              />
+              <span>Fixed cost (cannot scale down proportionally)</span>
+            </label>
+          </div>
+
+          <div className="flex justify-end gap-2.5 pt-3 border-t-2 border-[#1F1A17]">
+            <Button
+              type="button"
+              variant="outline"
+              disabled={catSubmitting}
+              onClick={() => setShowCatDialog(false)}
+            >
+              Cancel
+            </Button>
+            <Button type="submit" disabled={catSubmitting}>
+              {catSubmitting ? 'Saving...' : 'Save category'}
+            </Button>
+          </div>
+        </form>
+      </Dialog>
+
+      {/* Dialog: Add Expense */}
+      <Dialog
+        open={showExpDialog}
+        onClose={() => {
+          setShowExpDialog(false);
+          setExpError(null);
+        }}
+        title="Add expense item"
+        description="Record an estimated quote or paid invoice against this event."
+      >
+        <form noValidate onSubmit={handleAddExpense} className="space-y-4">
+          {expError && <ErrorState message={expError} />}
+
+          <div className="space-y-1.5">
+            <label
+              htmlFor="budget-exp-name"
+              className="block font-retro-mono text-xs font-bold uppercase text-[#1F1A17]"
+            >
+              Expense name
+            </label>
+            <Input
+              id="budget-exp-name"
+              type="text"
+              placeholder="Stage lighting deposit"
+              value={expName}
+              disabled={expSubmitting}
+              onChange={(e) => {
+                setExpName(e.target.value);
+                setExpError(null);
+              }}
+            />
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="space-y-1.5">
+              <label
+                htmlFor="budget-exp-est"
+                className="block font-retro-mono text-xs font-bold uppercase text-[#1F1A17]"
+              >
+                Estimated cost (₹)
+              </label>
+              <Input
+                id="budget-exp-est"
+                type="number"
+                min="0"
+                value={expEst}
+                disabled={expSubmitting}
+                onChange={(e) => {
+                  setExpEst(e.target.value);
+                  setExpError(null);
+                }}
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label
+                htmlFor="budget-exp-act"
+                className="block font-retro-mono text-xs font-bold uppercase text-[#1F1A17]"
+              >
+                Actual cost (₹, optional)
+              </label>
+              <Input
+                id="budget-exp-act"
+                type="number"
+                min="0"
+                value={expAct}
+                disabled={expSubmitting}
+                onChange={(e) => {
+                  setExpAct(e.target.value);
+                  setExpError(null);
+                }}
+              />
+            </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <label
+              htmlFor="budget-exp-cat"
+              className="block font-retro-mono text-xs font-bold uppercase text-[#1F1A17]"
+            >
+              Category (optional)
+            </label>
+            <Select
+              id="budget-exp-cat"
+              value={expCatId}
+              disabled={expSubmitting}
+              onChange={(e) => setExpCatId(e.target.value)}
+            >
+              <option value="">No category</option>
+              {categories.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </Select>
+          </div>
+
+          <div className="space-y-1.5">
+            <label
+              htmlFor="budget-exp-vendor"
+              className="block font-retro-mono text-xs font-bold uppercase text-[#1F1A17]"
+            >
+              Vendor name (optional)
+            </label>
+            <Input
+              id="budget-exp-vendor"
+              type="text"
+              placeholder="Skyline Audio"
+              value={expVendor}
+              disabled={expSubmitting}
+              onChange={(e) => setExpVendor(e.target.value)}
+            />
+          </div>
+
+          <label className="flex items-center gap-2 cursor-pointer font-retro-body text-xs font-medium text-[#1F1A17]">
+            <input
+              type="checkbox"
+              checked={expPaid}
+              disabled={expSubmitting}
+              onChange={(e) => setExpPaid(e.target.checked)}
+              className="w-4 h-4 accent-[#FF6B35]"
+            />
+            <span>Mark as paid</span>
+          </label>
+
+          <div className="flex justify-end gap-2.5 pt-3 border-t-2 border-[#1F1A17]">
+            <Button
+              type="button"
+              variant="outline"
+              disabled={expSubmitting}
+              onClick={() => setShowExpDialog(false)}
+            >
+              Cancel
+            </Button>
+            <Button type="submit" disabled={expSubmitting}>
+              {expSubmitting ? 'Saving...' : 'Save expense'}
+            </Button>
+          </div>
+        </form>
+      </Dialog>
+
+      {/* Dialog: Delete Confirmation */}
+      <Dialog
+        open={Boolean(deleteTarget)}
+        onClose={() => setDeleteTarget(null)}
+        title={`Delete ${deleteTarget?.type === 'category' ? 'category' : 'expense'}`}
+        description={
+          deleteTarget?.type === 'category'
+            ? `Delete "${deleteTarget.name}" and any expenses linked exclusively to it?`
+            : `Delete "${deleteTarget?.name || ''}" from the expense list?`
+        }
+      >
+        <div className="flex justify-end gap-2.5">
+          <Button
+            type="button"
+            variant="outline"
+            disabled={deleteSubmitting}
+            onClick={() => setDeleteTarget(null)}
+          >
+            Cancel
+          </Button>
+          <Button
+            type="button"
+            variant="destructive"
+            disabled={deleteSubmitting}
+            onClick={handleConfirmDelete}
+          >
+            {deleteSubmitting ? 'Deleting...' : 'Delete'}
+          </Button>
         </div>
-      )}
+      </Dialog>
     </div>
   );
 }

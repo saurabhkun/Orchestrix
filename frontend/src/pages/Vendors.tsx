@@ -1,339 +1,774 @@
-import { useState, useEffect } from 'react';
-import { Users, Plus, Trash2, Phone, Mail } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { Pencil, Plus, Trash2 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import api from '../api/client';
+import { Badge } from '@/components/ui/8bit/badge';
+import { Button } from '@/components/ui/8bit/button';
+import { Card } from '@/components/ui/8bit/card';
+import { Dialog } from '@/components/ui/8bit/dialog';
+import { Input, Textarea } from '@/components/ui/8bit/input';
+import { Select } from '@/components/ui/8bit/select';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/8bit/table';
+import { PageHeader } from '@/components/app/PageHeader';
+import { EmptyState, ErrorState, LoadingState } from '@/components/app/StateNotice';
+import { useToast } from '@/components/app/ToastContext';
+import { APP_CONTAINER_CLASS } from '../data/landingContent';
 import { formatINR } from '../utils/format';
 
-export default function Vendors() {
-  const { activeEvent, activeEventId } = useApp();
-  const [vendors, setVendors] = useState<any[]>([]);
+interface VendorRow {
+  id: string;
+  category: string;
+  vendor_name?: string | null;
+  contact_name?: string | null;
+  contact_phone?: string | null;
+  contact_email?: string | null;
+  estimated_cost?: number | null;
+  actual_cost?: number | null;
+  booking_status: string;
+  notes?: string | null;
+}
 
-  // Modal
-  const [showModal, setShowModal] = useState(false);
+const BOOKING_STATUS_OPTIONS = [
+  { value: 'not_contacted', label: 'Not contacted' },
+  { value: 'contacted', label: 'Contacted' },
+  { value: 'negotiating', label: 'Negotiating' },
+  { value: 'booked', label: 'Booked' },
+  { value: 'confirmed', label: 'Confirmed' },
+  { value: 'cancelled', label: 'Cancelled' },
+];
+
+function statusBadgeVariant(status: string): 'success' | 'default' | 'destructive' | 'outline' {
+  if (status === 'confirmed' || status === 'booked') return 'success';
+  if (status === 'negotiating' || status === 'contacted') return 'default';
+  if (status === 'cancelled') return 'destructive';
+  return 'outline';
+}
+
+export default function Vendors() {
+  const { activeEvent, activeEventId, refreshActiveEvent } = useApp();
+  const { showToast } = useToast();
+  const navigate = useNavigate();
+
+  const [vendors, setVendors] = useState<VendorRow[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+
+  // Add / Edit Dialog state
+  const [showFormDialog, setShowFormDialog] = useState(false);
+  const [editingVendor, setEditingVendor] = useState<VendorRow | null>(null);
   const [category, setCategory] = useState('');
   const [vendorName, setVendorName] = useState('');
   const [contactName, setContactName] = useState('');
   const [contactPhone, setContactPhone] = useState('');
   const [contactEmail, setContactEmail] = useState('');
-  const [estimatedCost, setEstimatedCost] = useState<number | ''>('');
+  const [estimatedCost, setEstimatedCost] = useState('');
+  const [actualCost, setActualCost] = useState('');
   const [bookingStatus, setBookingStatus] = useState('not_contacted');
   const [notes, setNotes] = useState('');
+  const [formError, setFormError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
 
-  const loadVendors = async () => {
+  // Delete confirmation dialog state
+  const [deleteTarget, setDeleteTarget] = useState<VendorRow | null>(null);
+  const [deleting, setDeleting] = useState(false);
+
+  const mutatingRef = useRef(false);
+
+  const loadVendors = useCallback(async () => {
     if (!activeEventId) return;
+    setLoading(true);
+    setLoadError(null);
     try {
       const data = await api.listVendors(activeEventId);
-      setVendors(data);
-    } catch (e) {
-      console.error(e);
+      setVendors(Array.isArray(data) ? data : []);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Failed to load vendors.';
+      setLoadError(msg);
+    } finally {
+      setLoading(false);
     }
-  };
+  }, [activeEventId]);
 
   useEffect(() => {
     loadVendors();
-  }, [activeEventId]);
+  }, [loadVendors]);
 
-  const handleCreateVendor = async (e: React.FormEvent) => {
+  const openAddDialog = () => {
+    setEditingVendor(null);
+    setCategory('');
+    setVendorName('');
+    setContactName('');
+    setContactPhone('');
+    setContactEmail('');
+    setEstimatedCost('');
+    setActualCost('');
+    setBookingStatus('not_contacted');
+    setNotes('');
+    setFormError(null);
+    setShowFormDialog(true);
+  };
+
+  const openEditDialog = (vendor: VendorRow) => {
+    setEditingVendor(vendor);
+    setCategory(vendor.category || '');
+    setVendorName(vendor.vendor_name || '');
+    setContactName(vendor.contact_name || '');
+    setContactPhone(vendor.contact_phone || '');
+    setContactEmail(vendor.contact_email || '');
+    setEstimatedCost(
+      vendor.estimated_cost !== null && vendor.estimated_cost !== undefined
+        ? String(vendor.estimated_cost)
+        : ''
+    );
+    setActualCost(
+      vendor.actual_cost !== null && vendor.actual_cost !== undefined
+        ? String(vendor.actual_cost)
+        : ''
+    );
+    setBookingStatus(vendor.booking_status || 'not_contacted');
+    setNotes(vendor.notes || '');
+    setFormError(null);
+    setShowFormDialog(true);
+  };
+
+  const handleSaveVendor = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!activeEventId || !category.trim()) return;
+    if (!activeEventId || mutatingRef.current) return;
 
+    if (!category.trim()) {
+      setFormError('Enter a service category.');
+      return;
+    }
+
+    const est = estimatedCost === '' ? undefined : Number(estimatedCost);
+    if (est !== undefined && (!Number.isFinite(est) || est < 0)) {
+      setFormError('Estimated cost must be zero or greater.');
+      return;
+    }
+
+    const act = actualCost === '' ? undefined : Number(actualCost);
+    if (act !== undefined && (!Number.isFinite(act) || act < 0)) {
+      setFormError('Actual cost must be zero or greater.');
+      return;
+    }
+
+    setFormError(null);
+    mutatingRef.current = true;
+    setSaving(true);
     try {
-      await api.createVendor(activeEventId, {
+      const payload = {
         category: category.trim(),
         vendor_name: vendorName.trim() || undefined,
         contact_name: contactName.trim() || undefined,
         contact_phone: contactPhone.trim() || undefined,
         contact_email: contactEmail.trim() || undefined,
-        estimated_cost: estimatedCost !== '' ? Number(estimatedCost) : undefined,
+        estimated_cost: est,
+        actual_cost: act,
         booking_status: bookingStatus,
         notes: notes.trim() || undefined,
-      });
+      };
 
-      setShowModal(false);
-      setCategory('');
-      setVendorName('');
-      setContactName('');
-      setContactPhone('');
-      setContactEmail('');
-      setEstimatedCost('');
-      setBookingStatus('not_contacted');
-      setNotes('');
+      if (editingVendor) {
+        await api.updateVendor(activeEventId, editingVendor.id, payload);
+        showToast('Vendor updated.', 'success');
+      } else {
+        await api.createVendor(activeEventId, payload);
+        showToast('Vendor added.', 'success');
+      }
 
+      setShowFormDialog(false);
       await loadVendors();
-    } catch (err: any) {
-      alert(err.message || 'Failed to add vendor');
+      refreshActiveEvent();
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Failed to save vendor.';
+      setFormError(msg);
+    } finally {
+      mutatingRef.current = false;
+      setSaving(false);
     }
   };
 
-  const handleDeleteVendor = async (vendorId: string) => {
-    if (!activeEventId || !window.confirm('Delete vendor checklist entry?')) return;
+  const handleInlineStatusChange = async (vendor: VendorRow, nextStatus: string) => {
+    if (!activeEventId || mutatingRef.current) return;
+    mutatingRef.current = true;
+    setActionError(null);
     try {
-      await api.deleteVendor(activeEventId, vendorId);
+      await api.updateVendor(activeEventId, vendor.id, { booking_status: nextStatus });
+      showToast('Booking status updated.', 'success');
       await loadVendors();
-    } catch (e) {
-      console.error(e);
+      refreshActiveEvent();
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Failed to update vendor status.';
+      setActionError(msg);
+      showToast(msg, 'error');
+    } finally {
+      mutatingRef.current = false;
+    }
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!activeEventId || !deleteTarget || mutatingRef.current) return;
+    mutatingRef.current = true;
+    setDeleting(true);
+    setActionError(null);
+    try {
+      await api.deleteVendor(activeEventId, deleteTarget.id);
+      setDeleteTarget(null);
+      showToast('Vendor deleted.', 'success');
+      await loadVendors();
+      refreshActiveEvent();
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Failed to delete vendor.';
+      setActionError(msg);
+      showToast(msg, 'error');
+      setDeleteTarget(null);
+    } finally {
+      mutatingRef.current = false;
+      setDeleting(false);
     }
   };
 
   if (!activeEvent) {
     return (
-      <div className="p-8 max-w-5xl mx-auto text-center py-16">
-        <Users size={36} className="mx-auto text-gray-400 mb-2" />
-        <h3 className="text-lg font-bold text-[#17252B]">No event selected</h3>
-        <p className="text-xs text-gray-500 mt-1">Please select an event to view the vendor checklist.</p>
+      <div className={APP_CONTAINER_CLASS}>
+        <EmptyState
+          title="No active event selected"
+          description="Select an existing event or create one first to compare vendors and track booking statuses."
+          action={
+            <div className="flex flex-wrap items-center justify-center gap-3">
+              <Button type="button" onClick={() => navigate('/planner')}>
+                Create event
+              </Button>
+              <Button type="button" variant="outline" onClick={() => navigate('/events')}>
+                View events
+              </Button>
+            </div>
+          }
+        />
       </div>
     );
   }
 
-  const bookedCount = vendors.filter((v) => v.booking_status === 'booked' || v.booking_status === 'confirmed').length;
+  const confirmedCount = vendors.filter(
+    (v) => v.booking_status === 'booked' || v.booking_status === 'confirmed'
+  ).length;
+  const negotiatingCount = vendors.filter(
+    (v) => v.booking_status === 'negotiating' || v.booking_status === 'contacted'
+  ).length;
+  const totalEstimatedCost = vendors.reduce(
+    (sum, v) => sum + (Number(v.estimated_cost) || 0),
+    0
+  );
 
   return (
-    <div className="p-8 max-w-7xl mx-auto space-y-6">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-black text-[#17252B] tracking-tight">Vendor Checklist</h1>
-          <p className="text-xs font-semibold text-gray-500 mt-0.5">
-            Manual booking, engagement, and billing tracking for {activeEvent.name}
-          </p>
-        </div>
+    <div className={`${APP_CONTAINER_CLASS} space-y-6`}>
+      <PageHeader
+        title="Vendors"
+        subtitle={`Compare categories, quotes, booking status and contacts for ${activeEvent.name}.`}
+        actions={
+          <Button type="button" size="sm" onClick={openAddDialog}>
+            <Plus size={14} aria-hidden="true" />
+            Add vendor
+          </Button>
+        }
+      />
 
-        <button
-          type="button"
-          onClick={() => setShowModal(true)}
-          className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#164B3D] text-white rounded-xl text-xs font-bold hover:bg-[#103D32] transition-colors shadow-xs cursor-pointer"
-        >
-          <Plus size={15} />
-          <span>Add Vendor</span>
-        </button>
-      </div>
+      {loadError && <ErrorState message={loadError} onRetry={loadVendors} />}
+      {actionError && <ErrorState message={actionError} />}
 
-      {/* Summary Row */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div className="bg-white rounded-2xl border border-gray-100 p-4 shadow-xs">
-          <span className="text-[11px] font-bold uppercase tracking-wider text-gray-400">Total Vendors</span>
-          <p className="text-xl font-black text-[#17252B] mt-0.5">{vendors.length}</p>
-        </div>
-        <div className="bg-white rounded-2xl border border-gray-100 p-4 shadow-xs">
-          <span className="text-[11px] font-bold uppercase tracking-wider text-gray-400">Confirmed / Booked</span>
-          <p className="text-xl font-black text-emerald-600 mt-0.5">{bookedCount}</p>
-        </div>
-        <div className="bg-white rounded-2xl border border-gray-100 p-4 shadow-xs">
-          <span className="text-[11px] font-bold uppercase tracking-wider text-gray-400">In Negotiation</span>
-          <p className="text-xl font-black text-amber-700 mt-0.5">
-            {vendors.filter((v) => v.booking_status === 'negotiating' || v.booking_status === 'contacted').length}
-          </p>
-        </div>
-      </div>
-
-      {/* Vendor Cards Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-        {vendors.map((vendor) => {
-          const isConfirmed = vendor.booking_status === 'confirmed' || vendor.booking_status === 'booked';
-          return (
-            <div
-              key={vendor.id}
-              className="bg-white rounded-3xl border border-[#E3E8E2] p-5 shadow-xs flex flex-col justify-between hover:shadow-md transition-all"
-            >
+      {loading && vendors.length === 0 ? (
+        <LoadingState message="Loading vendor checklist..." />
+      ) : (
+        <>
+          {/* Summary Strip */}
+          <Card className="p-5">
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 font-retro-mono">
               <div>
-                <div className="flex items-center justify-between mb-2">
-                  <span className="text-[11px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-[#E5EFE8] text-[#164B3D]">
-                    {vendor.category}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => handleDeleteVendor(vendor.id)}
-                    className="text-gray-300 hover:text-rose-600 transition-colors"
-                  >
-                    <Trash2 size={14} />
-                  </button>
-                </div>
-
-                <h3 className="text-base font-bold text-[#164B3D] mt-1">
-                  {vendor.vendor_name || 'Vendor Unassigned'}
-                </h3>
-
-                {vendor.contact_name && (
-                  <p className="text-xs text-gray-500 font-medium mt-0.5">
-                    Contact: {vendor.contact_name}
-                  </p>
-                )}
-
-                <div className="mt-3 space-y-1.5 text-xs text-gray-500">
-                  {vendor.contact_phone && (
-                    <div className="flex items-center gap-2">
-                      <Phone size={12} className="text-gray-400" />
-                      <span>{vendor.contact_phone}</span>
-                    </div>
-                  )}
-                  {vendor.contact_email && (
-                    <div className="flex items-center gap-2">
-                      <Mail size={12} className="text-gray-400" />
-                      <span className="truncate">{vendor.contact_email}</span>
-                    </div>
-                  )}
-                </div>
-
-                {vendor.notes && (
-                  <p className="text-[11px] text-gray-400 mt-3 p-2 bg-gray-50 rounded-xl border border-gray-100">
-                    {vendor.notes}
-                  </p>
-                )}
+                <span className="text-[11px] font-bold uppercase text-[#4D433C] block">
+                  Total vendors
+                </span>
+                <span className="text-2xl font-bold text-[#1F1A17]">{vendors.length}</span>
               </div>
-
-              <div className="mt-5 pt-3 border-t border-gray-100 flex items-center justify-between">
-                <div>
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-gray-400 block">Estimated Cost</span>
-                  <span className="text-sm font-bold text-[#17252B]">
-                    {vendor.estimated_cost ? formatINR(vendor.estimated_cost) : 'Quote pending'}
-                  </span>
-                </div>
-
-                <select
-                  value={vendor.booking_status}
-                  onChange={async (e) => {
-                    await api.updateVendor(activeEventId!, vendor.id, { booking_status: e.target.value });
-                    await loadVendors();
-                  }}
-                  className={`text-[11px] font-bold uppercase px-2.5 py-1 rounded-full border border-transparent focus:outline-none cursor-pointer ${
-                    isConfirmed ? 'bg-emerald-50 text-emerald-700' : 'bg-gray-100 text-gray-700'
-                  }`}
-                >
-                  <option value="not_contacted">Not Contacted</option>
-                  <option value="contacted">Contacted</option>
-                  <option value="negotiating">Negotiating</option>
-                  <option value="booked">Booked</option>
-                  <option value="confirmed">Confirmed</option>
-                  <option value="cancelled">Cancelled</option>
-                </select>
+              <div>
+                <span className="text-[11px] font-bold uppercase text-[#4D433C] block">
+                  Confirmed / booked
+                </span>
+                <span className="text-2xl font-bold text-[#1F1A17]">{confirmedCount}</span>
+              </div>
+              <div>
+                <span className="text-[11px] font-bold uppercase text-[#4D433C] block">
+                  In negotiation
+                </span>
+                <span className="text-2xl font-bold text-[#1F1A17]">{negotiatingCount}</span>
+              </div>
+              <div>
+                <span className="text-[11px] font-bold uppercase text-[#4D433C] block">
+                  Estimated quotes
+                </span>
+                <span className="text-2xl font-bold text-[#1F1A17]">
+                  {formatINR(totalEstimatedCost)}
+                </span>
               </div>
             </div>
-          );
-        })}
-      </div>
+          </Card>
 
-      {/* Modal */}
-      {showModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4">
-          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-gray-100">
-            <h3 className="text-base font-bold text-[#17252B] mb-4">Add Vendor Checklist Entry</h3>
-            <form onSubmit={handleCreateVendor} className="space-y-4">
-              <div>
-                <label className="block text-xs font-bold text-gray-700 uppercase mb-1">Category / Service *</label>
-                <input
-                  type="text"
-                  required
-                  placeholder="e.g. Catering, Florist, Sound / AV"
-                  value={category}
-                  onChange={(e) => setCategory(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl border border-gray-200 text-xs focus:outline-none focus:border-[#52B9A3] focus:ring-1 focus:ring-[#52B9A3]/30"
-                />
+          {/* Comparable Vendor Table (desktop) & Stacked Rows (mobile) */}
+          {vendors.length === 0 ? (
+            <EmptyState
+              title="No vendors added yet"
+              description="Add suppliers for catering, venue, photography or sound to compare quotes and booking progress."
+              action={
+                <Button type="button" onClick={openAddDialog}>
+                  <Plus size={14} aria-hidden="true" />
+                  Add first vendor
+                </Button>
+              }
+            />
+          ) : (
+            <Card className="p-5 space-y-4">
+              <div className="pb-3 border-b-2 border-[#1F1A17]">
+                <h2 className="font-pixel text-[22px] font-bold text-[#1F1A17] leading-none">
+                  Vendor directory ({vendors.length})
+                </h2>
               </div>
 
-              <div>
-                <label className="block text-xs font-bold text-gray-700 uppercase mb-1">Vendor / Company Name</label>
-                <input
-                  type="text"
-                  placeholder="e.g. Royal Banquet Caterers"
-                  value={vendorName}
-                  onChange={(e) => setVendorName(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl border border-gray-200 text-xs focus:outline-none focus:border-[#52B9A3] focus:ring-1 focus:ring-[#52B9A3]/30"
-                />
-              </div>
+              {/* Mobile view */}
+              <ul className="md:hidden divide-y divide-[#1F1A17]/20">
+                {vendors.map((vendor) => {
+                  const statusLabel =
+                    BOOKING_STATUS_OPTIONS.find((opt) => opt.value === vendor.booking_status)
+                      ?.label || vendor.booking_status;
+                  return (
+                    <li key={vendor.id} className="py-3.5 first:pt-0 last:pb-0 space-y-2.5">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0 space-y-1">
+                          <p className="font-retro-mono text-[11px] font-bold uppercase text-[#4D433C]">
+                            {vendor.category}
+                          </p>
+                          <p className="font-retro-body text-base font-bold text-[#1F1A17] break-words">
+                            {vendor.vendor_name || 'Vendor unassigned'}
+                          </p>
+                        </div>
+                        <Badge variant={statusBadgeVariant(vendor.booking_status)} font="mono" className="shrink-0">
+                          {statusLabel}
+                        </Badge>
+                      </div>
 
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-bold text-gray-700 uppercase mb-1">Contact Name</label>
-                  <input
-                    type="text"
-                    placeholder="e.g. Rajesh Kumar"
-                    value={contactName}
-                    onChange={(e) => setContactName(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl border border-gray-200 text-xs focus:outline-none focus:border-[#52B9A3] focus:ring-1 focus:ring-[#52B9A3]/30"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-bold text-gray-700 uppercase mb-1">Estimated Cost (₹)</label>
-                  <input
-                    type="number"
-                    min="0"
-                    placeholder="e.g. 50000"
-                    value={estimatedCost}
-                    onChange={(e) => setEstimatedCost(e.target.value === '' ? '' : Number(e.target.value))}
-                    className="w-full px-3 py-2 rounded-xl border border-gray-200 text-xs focus:outline-none focus:border-[#52B9A3] focus:ring-1 focus:ring-[#52B9A3]/30"
-                  />
-                </div>
-              </div>
+                      <div className="grid grid-cols-2 gap-2 font-retro-mono text-xs">
+                        <div>
+                          <span className="text-[10px] uppercase text-[#4D433C] block">Cost</span>
+                          <span className="font-bold text-[#1F1A17]">
+                            {vendor.estimated_cost ? formatINR(vendor.estimated_cost) : 'Quote pending'}
+                          </span>
+                          {vendor.actual_cost !== null && vendor.actual_cost !== undefined && (
+                            <span className="block text-[11px] text-[#4D433C]">
+                              Actual: {formatINR(vendor.actual_cost)}
+                            </span>
+                          )}
+                        </div>
+                        <div>
+                          <span className="text-[10px] uppercase text-[#4D433C] block">Contact</span>
+                          <span className="font-retro-body text-xs text-[#1F1A17] break-words block">
+                            {vendor.contact_name || 'No contact name'}
+                          </span>
+                          {vendor.contact_phone && (
+                            <span className="block text-[11px] text-[#4D433C]">
+                              {vendor.contact_phone}
+                            </span>
+                          )}
+                          {vendor.contact_email && (
+                            <span className="block text-[11px] text-[#4D433C] break-all">
+                              {vendor.contact_email}
+                            </span>
+                          )}
+                        </div>
+                      </div>
 
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-bold text-gray-700 uppercase mb-1">Phone</label>
-                  <input
-                    type="tel"
-                    placeholder="+91 98765 43210"
-                    value={contactPhone}
-                    onChange={(e) => setContactPhone(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl border border-gray-200 text-xs focus:outline-none focus:border-[#52B9A3] focus:ring-1 focus:ring-[#52B9A3]/30"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-bold text-gray-700 uppercase mb-1">Email</label>
-                  <input
-                    type="email"
-                    placeholder="contact@vendor.com"
-                    value={contactEmail}
-                    onChange={(e) => setContactEmail(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl border border-gray-200 text-xs focus:outline-none focus:border-[#52B9A3] focus:ring-1 focus:ring-[#52B9A3]/30"
-                  />
-                </div>
-              </div>
+                      {vendor.notes && (
+                        <p className="font-retro-body text-xs text-[#4D433C]">{vendor.notes}</p>
+                      )}
 
-              <div>
-                <label className="block text-xs font-bold text-gray-700 uppercase mb-1">Booking Status</label>
-                <select
-                  value={bookingStatus}
-                  onChange={(e) => setBookingStatus(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl border border-gray-200 text-xs focus:outline-none focus:border-[#52B9A3] focus:ring-1 focus:ring-[#52B9A3]/30 bg-white"
-                >
-                  <option value="not_contacted">Not Contacted</option>
-                  <option value="contacted">Contacted</option>
-                  <option value="negotiating">Negotiating</option>
-                  <option value="booked">Booked</option>
-                  <option value="confirmed">Confirmed</option>
-                  <option value="cancelled">Cancelled</option>
-                </select>
-              </div>
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                        <div className="w-44">
+                          <Select
+                            aria-label={`Booking status for ${vendor.vendor_name || vendor.category}`}
+                            value={vendor.booking_status}
+                            onChange={(e) => handleInlineStatusChange(vendor, e.target.value)}
+                            className="py-1.5 text-xs"
+                          >
+                            {BOOKING_STATUS_OPTIONS.map((opt) => (
+                              <option key={opt.value} value={opt.value}>
+                                {opt.label}
+                              </option>
+                            ))}
+                          </Select>
+                        </div>
 
-              <div>
-                <label className="block text-xs font-bold text-gray-700 uppercase mb-1">Notes / Deliverables</label>
-                <textarea
-                  rows={2}
-                  placeholder="Terms, advance payment, dietary restrictions..."
-                  value={notes}
-                  onChange={(e) => setNotes(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl border border-gray-200 text-xs focus:outline-none focus:border-[#52B9A3] focus:ring-1 focus:ring-[#52B9A3]/30"
-                />
-              </div>
+                        <div className="flex items-center gap-2">
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() => openEditDialog(vendor)}
+                          >
+                            <Pencil size={13} aria-hidden="true" />
+                            Edit
+                          </Button>
+                          <button
+                            type="button"
+                            aria-label={`Delete ${vendor.vendor_name || vendor.category}`}
+                            onClick={() => setDeleteTarget(vendor)}
+                            className="p-2 border-2 border-[#1F1A17] bg-[#F3E9D7] text-[#1F1A17] hover:bg-[#D93A2B] hover:text-[#FBF5E9] cursor-pointer"
+                          >
+                            <Trash2 size={14} aria-hidden="true" />
+                          </button>
+                        </div>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
 
-              <div className="flex justify-end gap-2 pt-2 border-t border-gray-100">
-                <button
-                  type="button"
-                  onClick={() => setShowModal(false)}
-                  className="px-3 py-2 rounded-xl text-xs font-bold text-gray-600 hover:bg-gray-50"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="px-4 py-2 rounded-xl bg-[#164B3D] text-white text-xs font-bold hover:bg-[#103D32]"
-                >
-                  Save Vendor
-                </button>
+              {/* Desktop comparable table */}
+              <div className="hidden md:block">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Category &amp; Vendor</TableHead>
+                      <TableHead className="text-right">Cost</TableHead>
+                      <TableHead>Status</TableHead>
+                      <TableHead>Contact</TableHead>
+                      <TableHead className="text-right">Actions</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {vendors.map((vendor) => (
+                      <TableRow key={vendor.id}>
+                        <TableCell>
+                          <div className="space-y-0.5 max-w-xs">
+                            <span className="font-retro-mono text-[11px] font-bold uppercase text-[#4D433C] block">
+                              {vendor.category}
+                            </span>
+                            <span className="font-bold text-[#1F1A17] block">
+                              {vendor.vendor_name || 'Vendor unassigned'}
+                            </span>
+                            {vendor.notes && (
+                              <span className="text-xs text-[#4D433C] block break-words">
+                                {vendor.notes}
+                              </span>
+                            )}
+                          </div>
+                        </TableCell>
+                        <TableCell className="text-right font-retro-mono whitespace-nowrap">
+                          <span className="font-bold block">
+                            {vendor.estimated_cost ? formatINR(vendor.estimated_cost) : 'Quote pending'}
+                          </span>
+                          {vendor.actual_cost !== null && vendor.actual_cost !== undefined && (
+                            <span className="text-xs text-[#4D433C] block">
+                              Actual: {formatINR(vendor.actual_cost)}
+                            </span>
+                          )}
+                        </TableCell>
+                        <TableCell className="min-w-44">
+                          <Select
+                            aria-label={`Booking status for ${vendor.vendor_name || vendor.category}`}
+                            value={vendor.booking_status}
+                            onChange={(e) => handleInlineStatusChange(vendor, e.target.value)}
+                            className="py-1.5 text-xs"
+                          >
+                            {BOOKING_STATUS_OPTIONS.map((opt) => (
+                              <option key={opt.value} value={opt.value}>
+                                {opt.label}
+                              </option>
+                            ))}
+                          </Select>
+                        </TableCell>
+                        <TableCell>
+                          <div className="space-y-0.5 text-xs">
+                            <span className="font-semibold text-[#1F1A17] block">
+                              {vendor.contact_name || 'No contact assigned'}
+                            </span>
+                            {vendor.contact_phone && (
+                              <span className="font-retro-mono text-[#4D433C] block">
+                                {vendor.contact_phone}
+                              </span>
+                            )}
+                            {vendor.contact_email && (
+                              <span className="font-retro-mono text-[#4D433C] block break-all">
+                                {vendor.contact_email}
+                              </span>
+                            )}
+                          </div>
+                        </TableCell>
+                        <TableCell className="text-right">
+                          <div className="inline-flex items-center gap-2">
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              onClick={() => openEditDialog(vendor)}
+                            >
+                              <Pencil size={13} aria-hidden="true" />
+                              Edit
+                            </Button>
+                            <button
+                              type="button"
+                              aria-label={`Delete ${vendor.vendor_name || vendor.category}`}
+                              onClick={() => setDeleteTarget(vendor)}
+                              className="p-2 border-2 border-[#1F1A17] bg-[#F3E9D7] text-[#1F1A17] hover:bg-[#D93A2B] hover:text-[#FBF5E9] cursor-pointer"
+                            >
+                              <Trash2 size={14} aria-hidden="true" />
+                            </button>
+                          </div>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
               </div>
-            </form>
-          </div>
-        </div>
+            </Card>
+          )}
+        </>
       )}
+
+      {/* Dialog: Add / Edit Vendor */}
+      <Dialog
+        open={showFormDialog}
+        onClose={() => {
+          setShowFormDialog(false);
+          setFormError(null);
+        }}
+        title={editingVendor ? 'Edit vendor' : 'Add vendor'}
+        description="Track supplier service category, estimated and actual quote, contact details and booking status."
+      >
+        <form noValidate onSubmit={handleSaveVendor} className="space-y-4">
+          {formError && <ErrorState message={formError} />}
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="space-y-1.5">
+              <label
+                htmlFor="vendor-category"
+                className="block font-retro-mono text-xs font-bold uppercase text-[#1F1A17]"
+              >
+                Category / Service
+              </label>
+              <Input
+                id="vendor-category"
+                type="text"
+                placeholder="Catering, Florist, Sound"
+                value={category}
+                disabled={saving}
+                onChange={(e) => {
+                  setCategory(e.target.value);
+                  setFormError(null);
+                }}
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label
+                htmlFor="vendor-name"
+                className="block font-retro-mono text-xs font-bold uppercase text-[#1F1A17]"
+              >
+                Vendor / Company
+              </label>
+              <Input
+                id="vendor-name"
+                type="text"
+                placeholder="Saffron Kitchen Co."
+                value={vendorName}
+                disabled={saving}
+                onChange={(e) => setVendorName(e.target.value)}
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className="space-y-1.5">
+              <label
+                htmlFor="vendor-est-cost"
+                className="block font-retro-mono text-xs font-bold uppercase text-[#1F1A17]"
+              >
+                Estimated cost (₹)
+              </label>
+              <Input
+                id="vendor-est-cost"
+                type="number"
+                min="0"
+                placeholder="50000"
+                value={estimatedCost}
+                disabled={saving}
+                onChange={(e) => {
+                  setEstimatedCost(e.target.value);
+                  setFormError(null);
+                }}
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label
+                htmlFor="vendor-act-cost"
+                className="block font-retro-mono text-xs font-bold uppercase text-[#1F1A17]"
+              >
+                Actual cost (₹)
+              </label>
+              <Input
+                id="vendor-act-cost"
+                type="number"
+                min="0"
+                placeholder="Optional"
+                value={actualCost}
+                disabled={saving}
+                onChange={(e) => {
+                  setActualCost(e.target.value);
+                  setFormError(null);
+                }}
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label
+                htmlFor="vendor-status"
+                className="block font-retro-mono text-xs font-bold uppercase text-[#1F1A17]"
+              >
+                Status
+              </label>
+              <Select
+                id="vendor-status"
+                value={bookingStatus}
+                disabled={saving}
+                onChange={(e) => setBookingStatus(e.target.value)}
+              >
+                {BOOKING_STATUS_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </Select>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className="space-y-1.5">
+              <label
+                htmlFor="vendor-contact-name"
+                className="block font-retro-mono text-xs font-bold uppercase text-[#1F1A17]"
+              >
+                Contact person
+              </label>
+              <Input
+                id="vendor-contact-name"
+                type="text"
+                placeholder="Rajesh Kumar"
+                value={contactName}
+                disabled={saving}
+                onChange={(e) => setContactName(e.target.value)}
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label
+                htmlFor="vendor-contact-phone"
+                className="block font-retro-mono text-xs font-bold uppercase text-[#1F1A17]"
+              >
+                Phone
+              </label>
+              <Input
+                id="vendor-contact-phone"
+                type="tel"
+                placeholder="+91 98765 43210"
+                value={contactPhone}
+                disabled={saving}
+                onChange={(e) => setContactPhone(e.target.value)}
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label
+                htmlFor="vendor-contact-email"
+                className="block font-retro-mono text-xs font-bold uppercase text-[#1F1A17]"
+              >
+                Email
+              </label>
+              <Input
+                id="vendor-contact-email"
+                type="email"
+                placeholder="contact@vendor.com"
+                value={contactEmail}
+                disabled={saving}
+                onChange={(e) => setContactEmail(e.target.value)}
+              />
+            </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <label
+              htmlFor="vendor-notes"
+              className="block font-retro-mono text-xs font-bold uppercase text-[#1F1A17]"
+            >
+              Notes and deliverables
+            </label>
+            <Textarea
+              id="vendor-notes"
+              rows={2}
+              placeholder="Deposit schedule, load-in window, deliverables..."
+              value={notes}
+              disabled={saving}
+              onChange={(e) => setNotes(e.target.value)}
+            />
+          </div>
+
+          <div className="flex justify-end gap-2.5 pt-3 border-t-2 border-[#1F1A17]">
+            <Button
+              type="button"
+              variant="outline"
+              disabled={saving}
+              onClick={() => setShowFormDialog(false)}
+            >
+              Cancel
+            </Button>
+            <Button type="submit" disabled={saving}>
+              {saving ? 'Saving...' : editingVendor ? 'Update vendor' : 'Save vendor'}
+            </Button>
+          </div>
+        </form>
+      </Dialog>
+
+      {/* Dialog: Delete Vendor Confirmation */}
+      <Dialog
+        open={Boolean(deleteTarget)}
+        onClose={() => setDeleteTarget(null)}
+        title="Delete vendor"
+        description={`Remove "${deleteTarget?.vendor_name || deleteTarget?.category || 'this vendor'}" from the vendor directory?`}
+      >
+        <div className="flex justify-end gap-2.5">
+          <Button
+            type="button"
+            variant="outline"
+            disabled={deleting}
+            onClick={() => setDeleteTarget(null)}
+          >
+            Cancel
+          </Button>
+          <Button
+            type="button"
+            variant="destructive"
+            disabled={deleting}
+            onClick={handleConfirmDelete}
+          >
+            {deleting ? 'Deleting...' : 'Delete vendor'}
+          </Button>
+        </div>
+      </Dialog>
     </div>
   );
 }

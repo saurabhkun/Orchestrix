@@ -33,7 +33,7 @@ const WORKSPACE_PAGES = [
     to: '/workspace?tab=agents',
     keywords: 'agents mastermind workhorse devil advocate replan risks',
   },
-  { label: 'Settings', to: '/settings', keywords: 'diagnostics config status' },
+  { label: 'Event Settings', to: '/settings', keywords: 'event settings parameters status preferences notes' },
 ];
 
 export default function Topbar({ onSearch, onOpenMobileNav }: TopbarProps) {

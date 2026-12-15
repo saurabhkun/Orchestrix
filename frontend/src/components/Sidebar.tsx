@@ -128,7 +128,7 @@ export default function Sidebar({ mobileOpen = false, onClose }: SidebarProps) {
           }
         >
           <Settings size={16} className="text-[#1F1A17] shrink-0" />
-          <span>Settings</span>
+          <span>Event Settings</span>
         </NavLink>
       </div>
     </div>
