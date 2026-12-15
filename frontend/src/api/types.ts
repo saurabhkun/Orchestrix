@@ -235,3 +235,60 @@ export interface VendorItem {
   place_details?: GooglePlaceResult | null;
   place_details_error?: string | null;
 }
+
+export type LanguagePreference = 'auto' | 'en' | 'hi' | 'mr' | 'hinglish';
+
+export interface MandatoryExpenseBrief {
+  name: string;
+  amount: number;
+}
+
+export interface ConversationEventBrief {
+  name?: string | null;
+  event_type?: EventType | null;
+  event_date?: string | null;
+  location?: string | null;
+  guest_count?: number | null;
+  total_budget?: number | null;
+  description?: string | null;
+  preferences?: string | null;
+  mandatory_expenses?: MandatoryExpenseBrief[];
+  inferred_fields?: string[];
+}
+
+export interface ConversationMessage {
+  role: 'user' | 'assistant';
+  content: string;
+}
+
+export interface ConverseRequest {
+  message: string;
+  history: ConversationMessage[];
+  current_brief: ConversationEventBrief;
+  preferred_language?: LanguagePreference;
+}
+
+export interface ConverseResponse {
+  reply: string;
+  detected_language: 'en' | 'hi' | 'mr' | 'hinglish';
+  updated_brief: ConversationEventBrief;
+  missing_required: string[];
+  assumptions: string[];
+  ready_to_generate: boolean;
+  used_ai: boolean;
+  fallback_reason?: string | null;
+}
+
+export interface LiveTokenRequest {
+  preferred_language?: LanguagePreference;
+  current_brief: ConversationEventBrief;
+}
+
+export interface LiveTokenResponse {
+  token: string;
+  model: string;
+  ws_url: string;
+  expires_at: string;
+  tools: Record<string, unknown>[];
+  system_instruction: string;
+}

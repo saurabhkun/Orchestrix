@@ -86,6 +86,16 @@ export const api = {
   // Events
   createEvent: (data: EventCreateRequest) => request<EventCreateResponse>('/events/', { method: 'POST', body: JSON.stringify(data) }),
   generateAIDraft: (data: AIDraftRequest) => request<AIDraftResponse>('/events/ai-draft', { method: 'POST', body: JSON.stringify(data) }),
+  conversePlanner: (data: import('./types').ConverseRequest) =>
+    request<import('./types').ConverseResponse>('/planner/converse', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
+  getPlannerLiveToken: (data: import('./types').LiveTokenRequest) =>
+    request<import('./types').LiveTokenResponse>('/planner/live-token', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
   listEvents: () => request<EventItem[]>('/events/'),
   getEvent: (id: string) => request<EventItem>(`/events/${id}`),
   updateEvent: (id: string, data: EventUpdateRequest) => request<EventItem>(`/events/${id}`, { method: 'PUT', body: JSON.stringify(data) }),

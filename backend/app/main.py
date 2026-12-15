@@ -8,7 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import settings
 from app.database import DATABASE_URL, ensure_db_initialized, init_db
-from app.api import auth, events, budget, tasks, vendors, replan
+from app.api import auth, events, budget, tasks, vendors, replan, conversational_planner
 
 logging.basicConfig(
     level=logging.INFO,
@@ -48,6 +48,7 @@ app.include_router(tasks.router, prefix="/api/v1")
 app.include_router(vendors.router, prefix="/api/v1")
 app.include_router(vendors.search_router)
 app.include_router(replan.router, prefix="/api/v1")
+app.include_router(conversational_planner.router, prefix="/api/v1")
 
 
 @app.on_event("startup")
@@ -76,6 +77,7 @@ def health_check():
         "groq_available": groq_service.is_available,
         "ai_available": groq_service.is_available,
         "gemini_available": groq_service.is_available,
+        "gemini_live_available": settings.has_gemini_api_key,
         "planforge": "active",
         "database": "postgresql" if DATABASE_URL.startswith("postgresql") else "sqlite",
         "deployment": "vercel" if os.environ.get("VERCEL") else "standard",

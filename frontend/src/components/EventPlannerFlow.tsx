@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
 import api from '../api/client';
-import type { AIDraftResponse, EventType } from '../api/types';
+import type { AIDraftResponse, ConversationEventBrief, EventType } from '../api/types';
 import { useApp } from '../context/AppContext';
 import { Badge } from '@/components/ui/8bit/badge';
 import { Button } from '@/components/ui/8bit/button';
@@ -12,6 +12,7 @@ import { ErrorState, LoadingState } from '@/components/app/StateNotice';
 import { useToast } from '@/components/app/ToastContext';
 import { formatINR } from '../utils/format';
 import AgentWorkflowPanel from './AgentWorkflowPanel';
+import ConversationalPlanner from './planner/ConversationalPlanner';
 
 interface EventPlannerFlowProps {
   variant?: 'page' | 'modal';
@@ -19,7 +20,7 @@ interface EventPlannerFlowProps {
   onCreated?: (newEvent: unknown) => void;
 }
 
-type Mode = 'manual' | 'ai';
+type Mode = 'conversational' | 'ai' | 'manual';
 type AIStep = 'inputs' | 'review';
 type FieldName = 'name' | 'eventDate' | 'location' | 'guestCount' | 'totalBudget';
 
@@ -73,7 +74,9 @@ export default function EventPlannerFlow({
   const { refreshEvents, setActiveEventId } = useApp();
   const { showToast } = useToast();
 
-  const [mode, setMode] = useState<Mode>('ai');
+  const [mode, setMode] = useState<Mode>('conversational');
+  const [hasTouchedBrief, setHasTouchedBrief] = useState(false);
+  const [savedBriefSnapshot, setSavedBriefSnapshot] = useState<ConversationEventBrief | null>(null);
 
   // Common Form Fields
   const [name, setName] = useState('');
@@ -120,6 +123,7 @@ export default function EventPlannerFlow({
 
   const submittingRef = useRef(false);
   const activeSignalRef = useRef<{ cancelled: boolean } | null>(null);
+  const lastDraftPayloadRef = useRef<Parameters<typeof api.generateAIDraft>[0] | null>(null);
 
   useEffect(() => {
     if (!loading) {
@@ -141,22 +145,51 @@ export default function EventPlannerFlow({
     });
   };
 
-  const validateFields = (): boolean => {
+  const syncBriefToForm = (brief: ConversationEventBrief) => {
+    setSavedBriefSnapshot(brief);
+    setHasTouchedBrief(true);
+    if (brief.name !== undefined) setName(brief.name || '');
+    if (brief.event_type) setEventType(brief.event_type);
+    if (brief.event_date !== undefined) setEventDate(brief.event_date || '');
+    if (brief.location !== undefined) setLocation(brief.location || '');
+    if (brief.guest_count !== undefined && brief.guest_count !== null) {
+      setGuestCount(String(brief.guest_count));
+    }
+    if (brief.total_budget !== undefined && brief.total_budget !== null) {
+      setTotalBudget(String(brief.total_budget));
+    }
+    if (brief.description !== undefined) setDescription(brief.description || '');
+    if (brief.preferences !== undefined) setPreferences(brief.preferences || '');
+    if (brief.mandatory_expenses) setMandatoryExpenses(brief.mandatory_expenses);
+    setFieldErrors({});
+  };
+
+  const validateFields = (override?: {
+    name: string;
+    eventDate: string;
+    location: string;
+    guestCount: number;
+    totalBudget: number;
+  }): boolean => {
     const next: Partial<Record<FieldName, string>> = {};
-    if (!name.trim()) {
+    const targetName = override ? override.name : name;
+    const targetDate = override ? override.eventDate : eventDate;
+    const targetLocation = override ? override.location : location;
+    const parsedGuests = override ? override.guestCount : Number(guestCount);
+    const parsedBudget = override ? override.totalBudget : Number(totalBudget);
+
+    if (!targetName.trim()) {
       next.name = 'Enter an event name.';
     }
-    if (!eventDate) {
+    if (!targetDate) {
       next.eventDate = 'Choose an event date.';
     }
-    if (!location.trim()) {
+    if (!targetLocation.trim()) {
       next.location = 'Enter a city or venue location.';
     }
-    const parsedGuests = Number(guestCount);
     if (!Number.isFinite(parsedGuests) || parsedGuests < 1 || !Number.isInteger(parsedGuests)) {
       next.guestCount = 'Enter at least 1 guest as a whole number.';
     }
-    const parsedBudget = Number(totalBudget);
     if (!Number.isFinite(parsedBudget) || parsedBudget < 1000) {
       next.totalBudget = 'Enter a total budget of at least INR 1,000.';
     }
@@ -253,12 +286,63 @@ export default function EventPlannerFlow({
     }
   };
 
-  const runGenerateDraft = async () => {
+  const runGenerateDraft = async (overrideBrief?: ConversationEventBrief, retryStoredPayload = false) => {
     if (submittingRef.current) return;
     setError(null);
     setItemError(null);
-    if (!validateFields()) return;
 
+    let payload: Parameters<typeof api.generateAIDraft>[0];
+    if (retryStoredPayload && lastDraftPayloadRef.current) {
+      payload = lastDraftPayloadRef.current;
+    } else {
+      if (overrideBrief) {
+        syncBriefToForm(overrideBrief);
+      }
+      const effName = (overrideBrief ? overrideBrief.name || '' : name).trim();
+      const effEventType = (overrideBrief?.event_type || eventType) as EventType;
+      const effDate = overrideBrief ? overrideBrief.event_date || '' : eventDate;
+      const effLocation = (overrideBrief ? overrideBrief.location || '' : location).trim();
+      const effGuests = overrideBrief ? Number(overrideBrief.guest_count ?? 0) : Number(guestCount);
+      const effBudget = overrideBrief ? Number(overrideBrief.total_budget ?? 0) : Number(totalBudget);
+      const effDescription = (overrideBrief ? overrideBrief.description || '' : description).trim();
+      const effPreferences = (overrideBrief ? overrideBrief.preferences || '' : preferences).trim();
+      const effMandatory = overrideBrief?.mandatory_expenses ?? mandatoryExpenses;
+
+      if (
+        !validateFields({
+          name: effName,
+          eventDate: effDate,
+          location: effLocation,
+          guestCount: effGuests,
+          totalBudget: effBudget,
+        })
+      ) {
+        if (overrideBrief) {
+          setError('Please complete all 6 required event details before generating a draft.');
+        }
+        return;
+      }
+
+      payload = {
+        name: effName,
+        event_type: effEventType,
+        event_date: effDate,
+        location: effLocation,
+        guest_count: effGuests,
+        total_budget: effBudget,
+        description: effDescription || undefined,
+        preferences: effPreferences || undefined,
+        mandatory_expenses:
+          effMandatory.length > 0
+            ? (effMandatory.map((item) => ({
+                name: item.name,
+                amount: item.amount,
+              })) as Record<string, unknown>[])
+            : undefined,
+      };
+    }
+
+    lastDraftPayloadRef.current = payload;
     submittingRef.current = true;
     setLastAction('draft');
     setLoadingLabel('Generating draft plan and running constraint checks...');
@@ -267,18 +351,6 @@ export default function EventPlannerFlow({
     activeSignalRef.current = signal;
 
     try {
-      const payload = {
-        name: name.trim(),
-        event_type: eventType,
-        event_date: eventDate,
-        location: location.trim(),
-        guest_count: Number(guestCount),
-        total_budget: Number(totalBudget),
-        description: description.trim() || undefined,
-        preferences: preferences.trim() || undefined,
-        mandatory_expenses: mandatoryExpenses.length > 0 ? mandatoryExpenses : undefined,
-      };
-
       const draft = await withTimeout(api.generateAIDraft(payload), REQUEST_TIMEOUT_MS, signal);
       setDraftData(draft);
       setDraftCategories((draft.budget_categories || []) as unknown as EditableBudgetCategory[]);
@@ -357,8 +429,27 @@ export default function EventPlannerFlow({
   const handleRetry = () => {
     if (lastAction === 'manual') runManualCreate();
     else if (lastAction === 'accept') runAcceptDraft();
-    else runGenerateDraft();
+    else runGenerateDraft(undefined, true);
   };
+
+  const hasFormDraftInput =
+    hasTouchedBrief ||
+    Boolean(name.trim() || eventDate || location.trim() || description.trim() || preferences.trim() || mandatoryExpenses.length > 0);
+
+  const conversationalInitialBrief: ConversationEventBrief | undefined = hasFormDraftInput
+    ? {
+        ...(savedBriefSnapshot || {}),
+        name: name.trim() || undefined,
+        event_type: eventType,
+        event_date: eventDate || undefined,
+        location: location.trim() || undefined,
+        guest_count: Number(guestCount) > 0 ? Number(guestCount) : undefined,
+        total_budget: Number(totalBudget) >= 1000 ? Number(totalBudget) : undefined,
+        description: description.trim() || undefined,
+        preferences: preferences.trim() || undefined,
+        mandatory_expenses: mandatoryExpenses,
+      }
+    : undefined;
 
   const scrollBodyClass = variant === 'modal' ? 'flex-1 overflow-y-auto pr-1 space-y-5' : 'space-y-6';
   const draftBudgetSum = draftCategories.reduce(
@@ -377,77 +468,97 @@ export default function EventPlannerFlow({
 
       <div className={scrollBodyClass}>
         {aiStep === 'inputs' && (
-          <div className={variant === 'page' ? 'border-2 border-[#1F1A17] bg-[#FBF5E9] shadow-[4px_4px_0_0_#1F1A17] p-5 sm:p-7' : ''}>
-          <form
-            noValidate
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (mode === 'manual') runManualCreate();
-              else runGenerateDraft();
-            }}
-            className="space-y-6"
-          >
+          <div className="space-y-6">
             {/* Mode Switcher */}
-            <fieldset className="space-y-2" disabled={loading}>
-              <legend className="font-retro-mono text-xs font-bold uppercase text-[#1F1A17]">
-                Planning mode
-              </legend>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMode('ai');
-                    setError(null);
-                    setItemError(null);
-                  }}
-                  aria-pressed={mode === 'ai'}
-                  className={`p-4 border-2 border-[#1F1A17] text-left cursor-pointer transition-colors ${
-                    mode === 'ai'
-                      ? 'bg-[#FF6B35] text-[#1F1A17] shadow-[4px_4px_0_0_#1F1A17]'
-                      : 'bg-[#FBF5E9] text-[#1F1A17] hover:bg-[#F3E9D7]'
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-pixel text-[18px] font-bold leading-none">
-                      AI draft and review
-                    </span>
-                    <Badge variant={mode === 'ai' ? 'outline' : 'secondary'} font="mono">
-                      {mode === 'ai' ? 'Selected' : '3 agents'}
-                    </Badge>
-                  </div>
-                  <p className="font-retro-body text-xs mt-1.5 text-[#1F1A17]">
-                    Builds a draft budget, deadline schedule and risk review before saving anything.
-                  </p>
-                </button>
+            <div className={variant === 'page' ? 'border-2 border-[#1F1A17] bg-[#FBF5E9] shadow-[4px_4px_0_0_#1F1A17] p-4 sm:p-5' : ''}>
+              <fieldset className="space-y-2" disabled={loading}>
+                <legend className="font-retro-mono text-xs font-bold uppercase text-[#1F1A17]">
+                  Planning mode
+                </legend>
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMode('conversational');
+                      setError(null);
+                      setItemError(null);
+                    }}
+                    aria-pressed={mode === 'conversational'}
+                    className={`p-3.5 border-2 border-[#1F1A17] text-left cursor-pointer transition-colors ${
+                      mode === 'conversational'
+                        ? 'bg-[#FF6B35] text-[#1F1A17] shadow-[4px_4px_0_0_#1F1A17]'
+                        : 'bg-[#FBF5E9] text-[#1F1A17] hover:bg-[#F3E9D7]'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-pixel text-[17px] font-bold leading-none">
+                        Conversational AI
+                      </span>
+                      <Badge variant={mode === 'conversational' ? 'outline' : 'secondary'} font="mono">
+                        {mode === 'conversational' ? 'Selected' : 'Voice + Text'}
+                      </Badge>
+                    </div>
+                    <p className="font-retro-body text-xs mt-1.5 text-[#1F1A17]">
+                      Describe your event in English, Hindi, Marathi, or Hinglish and answer one question at a time.
+                    </p>
+                  </button>
 
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMode('manual');
-                    setError(null);
-                    setItemError(null);
-                  }}
-                  aria-pressed={mode === 'manual'}
-                  className={`p-4 border-2 border-[#1F1A17] text-left cursor-pointer transition-colors ${
-                    mode === 'manual'
-                      ? 'bg-[#FF6B35] text-[#1F1A17] shadow-[4px_4px_0_0_#1F1A17]'
-                      : 'bg-[#FBF5E9] text-[#1F1A17] hover:bg-[#F3E9D7]'
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-pixel text-[18px] font-bold leading-none">
-                      Manual baseline
-                    </span>
-                    <Badge variant="outline" font="mono">
-                      {mode === 'manual' ? 'Selected' : 'No AI calls'}
-                    </Badge>
-                  </div>
-                  <p className="font-retro-body text-xs mt-1.5 text-[#1F1A17]">
-                    Starts with an empty event baseline. Add your own tasks, budget lines and vendors.
-                  </p>
-                </button>
-              </div>
-            </fieldset>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMode('ai');
+                      setError(null);
+                      setItemError(null);
+                    }}
+                    aria-pressed={mode === 'ai'}
+                    className={`p-3.5 border-2 border-[#1F1A17] text-left cursor-pointer transition-colors ${
+                      mode === 'ai'
+                        ? 'bg-[#FF6B35] text-[#1F1A17] shadow-[4px_4px_0_0_#1F1A17]'
+                        : 'bg-[#FBF5E9] text-[#1F1A17] hover:bg-[#F3E9D7]'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-pixel text-[17px] font-bold leading-none">
+                        AI classic form
+                      </span>
+                      <Badge variant={mode === 'ai' ? 'outline' : 'secondary'} font="mono">
+                        {mode === 'ai' ? 'Selected' : '3 agents'}
+                      </Badge>
+                    </div>
+                    <p className="font-retro-body text-xs mt-1.5 text-[#1F1A17]">
+                      Fill all fields directly to build a draft budget, timeline and risk review.
+                    </p>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMode('manual');
+                      setError(null);
+                      setItemError(null);
+                    }}
+                    aria-pressed={mode === 'manual'}
+                    className={`p-3.5 border-2 border-[#1F1A17] text-left cursor-pointer transition-colors ${
+                      mode === 'manual'
+                        ? 'bg-[#FF6B35] text-[#1F1A17] shadow-[4px_4px_0_0_#1F1A17]'
+                        : 'bg-[#FBF5E9] text-[#1F1A17] hover:bg-[#F3E9D7]'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-pixel text-[17px] font-bold leading-none">
+                        Manual baseline
+                      </span>
+                      <Badge variant="outline" font="mono">
+                        {mode === 'manual' ? 'Selected' : 'No AI calls'}
+                      </Badge>
+                    </div>
+                    <p className="font-retro-body text-xs mt-1.5 text-[#1F1A17]">
+                      Starts with an empty event baseline. Add your own tasks, budget lines and vendors.
+                    </p>
+                  </button>
+                </div>
+              </fieldset>
+            </div>
 
             {/* Honest single working indicator while request is active */}
             {loading && (
@@ -456,7 +567,7 @@ export default function EventPlannerFlow({
                 {slowBackend && (
                   <div className="border-2 border-[#1F1A17] bg-[#EADEC9] p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <p className="font-retro-body text-xs font-medium text-[#1F1A17]">
-                      The server is still working on this request. You can keep waiting or cancel and retry without losing your form entries.
+                      The server is still working on this request. You can keep waiting or cancel and retry without losing your entries.
                     </p>
                     <Button type="button" variant="outline" size="sm" onClick={handleCancelInFlight}>
                       Cancel wait
@@ -465,6 +576,31 @@ export default function EventPlannerFlow({
                 )}
               </div>
             )}
+
+            {mode === 'conversational' ? (
+              <ConversationalPlanner
+                initialBrief={conversationalInitialBrief}
+                generating={loading}
+                compact={variant === 'modal'}
+                onGenerateFromBrief={(brief) => runGenerateDraft(brief)}
+                onEditInForm={(brief) => {
+                  syncBriefToForm(brief);
+                  setMode('ai');
+                  setError(null);
+                  setItemError(null);
+                }}
+              />
+            ) : (
+              <div className={variant === 'page' ? 'border-2 border-[#1F1A17] bg-[#FBF5E9] shadow-[4px_4px_0_0_#1F1A17] p-5 sm:p-7' : ''}>
+                <form
+                  noValidate
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (mode === 'manual') runManualCreate();
+                    else runGenerateDraft();
+                  }}
+                  className="space-y-6"
+                >
 
             {/* Group 1: Event Basics */}
             <fieldset disabled={loading} className="space-y-4">
@@ -859,6 +995,8 @@ export default function EventPlannerFlow({
               </div>
             </div>
           </form>
+              </div>
+            )}
           </div>
         )}
 

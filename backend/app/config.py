@@ -5,8 +5,9 @@ from pydantic_settings import BaseSettings
 
 
 class Settings(BaseSettings):
-    # Legacy Gemini key — kept so existing .env files without it don't error
+    # Gemini Live API (real-time voice sessions)
     gemini_api_key: str = ""
+    gemini_live_model: str = "gemini-2.5-flash-native-audio-preview-12-2025"
 
     # Groq
     groq_api_key: str = ""
@@ -33,6 +34,11 @@ class Settings(BaseSettings):
     # Cookie security settings
     cookie_secure: bool = False  # Set to True in production (HTTPS)
     cookie_samesite: str = "lax"  # "lax" for same-site / local, "none" for cross-site
+
+    @property
+    def has_gemini_api_key(self) -> bool:
+        key = (self.gemini_api_key or "").strip()
+        return bool(key and key != "your_gemini_api_key_here")
 
     @property
     def is_vercel(self) -> bool:
