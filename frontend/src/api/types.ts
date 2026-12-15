@@ -295,3 +295,111 @@ export interface LiveTokenResponse {
   tools: Record<string, unknown>[];
   system_instruction: string;
 }
+
+export type ScheduleItemStatus = 'pending' | 'in_progress' | 'completed' | 'delayed';
+export type EmergencyCategory =
+  | 'backup_vendor'
+  | 'power_av'
+  | 'weather'
+  | 'medical_security'
+  | 'escalation'
+  | 'other';
+
+export interface RunOfShowItem {
+  id: string;
+  event_id: string;
+  task_id?: string | null;
+  title: string;
+  start_time: string;
+  end_time: string;
+  responsible_person?: string | null;
+  status: ScheduleItemStatus;
+  depends_on_item_id?: string | null;
+  notes?: string | null;
+  has_conflict: boolean;
+  conflict_reason?: string | null;
+}
+
+export interface ScheduleConflict {
+  item_id: string;
+  related_item_id?: string | null;
+  kind: 'overlap' | 'dependency_order';
+  message: string;
+}
+
+export interface EventNotificationItem {
+  id: string;
+  event_id: string;
+  channel: 'in_app' | 'email' | 'push' | string;
+  category: string;
+  severity: 'info' | 'warning' | 'critical' | string;
+  title: string;
+  message: string;
+  is_read: boolean;
+  created_at?: string | null;
+}
+
+export interface EmergencyPlanItem {
+  id: string;
+  event_id: string;
+  category: EmergencyCategory | string;
+  title: string;
+  contact_name?: string | null;
+  contact_phone?: string | null;
+  action_plan: string;
+  created_at?: string | null;
+}
+
+export interface EventDayVendorContact {
+  id: string;
+  name: string;
+  category: string;
+  booking_status: string;
+  contact_name?: string | null;
+  contact_phone?: string | null;
+  contact_email?: string | null;
+  website_uri?: string | null;
+  google_maps_uri?: string | null;
+}
+
+export interface CommandCenterResponse {
+  event_id: string;
+  event_name: string;
+  event_type: string;
+  event_status: string;
+  location: string;
+  guest_count: number;
+  countdown: {
+    event_date: string;
+    days_remaining: number;
+    phase_label: string;
+  };
+  budget: {
+    total_budget: number;
+    total_allocated: number;
+    total_spent: number;
+    remaining_budget: number;
+    is_over_budget: boolean;
+  };
+  task_stats: {
+    total: number;
+    pending: number;
+    in_progress: number;
+    completed: number;
+    overdue_or_delayed: number;
+  };
+  schedule: RunOfShowItem[];
+  conflicts: ScheduleConflict[];
+  vendor_contacts: EventDayVendorContact[];
+  notifications: EventNotificationItem[];
+  emergency_items: EmergencyPlanItem[];
+}
+
+export interface EventDayAssistantResponse {
+  answer: string;
+  recommended_actions: string[];
+  referenced_facts: string[];
+  used_ai: boolean;
+  fallback_reason?: string | null;
+  caution_notice: string;
+}

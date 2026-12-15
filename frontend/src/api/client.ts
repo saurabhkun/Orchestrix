@@ -156,6 +156,52 @@ export const api = {
     request<any>(`/events/${eventId}/replan/accept`, { method: 'POST', body: JSON.stringify(data) }),
   getPlanHistory: (eventId: string) =>
     request<any[]>(`/events/${eventId}/replan/history`),
+
+  // Event-Day Assistant
+  getCommandCenter: (eventId: string) =>
+    request<import('./types').CommandCenterResponse>(`/events/${eventId}/event-day/command-center`),
+  createScheduleItem: (eventId: string, data: Record<string, unknown>) =>
+    request<import('./types').RunOfShowItem>(`/events/${eventId}/event-day/schedule`, {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
+  updateScheduleItem: (eventId: string, itemId: string, data: Record<string, unknown>) =>
+    request<import('./types').RunOfShowItem>(`/events/${eventId}/event-day/schedule/${itemId}`, {
+      method: 'PUT',
+      body: JSON.stringify(data),
+    }),
+  deleteScheduleItem: (eventId: string, itemId: string) =>
+    request<void>(`/events/${eventId}/event-day/schedule/${itemId}`, { method: 'DELETE' }),
+  markNotificationRead: (eventId: string, notifId: string) =>
+    request<import('./types').EventNotificationItem>(
+      `/events/${eventId}/event-day/notifications/${notifId}/read`,
+      { method: 'POST' }
+    ),
+  markAllNotificationsRead: (eventId: string) =>
+    request<{ ok: boolean }>(`/events/${eventId}/event-day/notifications/read-all`, {
+      method: 'POST',
+    }),
+  createEmergencyItem: (eventId: string, data: Record<string, unknown>) =>
+    request<import('./types').EmergencyPlanItem>(`/events/${eventId}/event-day/emergency`, {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
+  updateEmergencyItem: (eventId: string, itemId: string, data: Record<string, unknown>) =>
+    request<import('./types').EmergencyPlanItem>(`/events/${eventId}/event-day/emergency/${itemId}`, {
+      method: 'PUT',
+      body: JSON.stringify(data),
+    }),
+  deleteEmergencyItem: (eventId: string, itemId: string) =>
+    request<void>(`/events/${eventId}/event-day/emergency/${itemId}`, { method: 'DELETE' }),
+  seedEmergencyDefaults: (eventId: string) =>
+    request<import('./types').EmergencyPlanItem[]>(`/events/${eventId}/event-day/emergency/seed-defaults`, {
+      method: 'POST',
+    }),
+  askEventDayAssistant: (eventId: string, question: string) =>
+    request<import('./types').EventDayAssistantResponse>(`/events/${eventId}/event-day/assistant`, {
+      method: 'POST',
+      body: JSON.stringify({ question }),
+    }),
 };
 
 export default api;

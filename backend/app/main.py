@@ -8,7 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import settings
 from app.database import DATABASE_URL, ensure_db_initialized, init_db
-from app.api import auth, events, budget, tasks, vendors, replan, conversational_planner
+from app.api import auth, events, budget, tasks, vendors, replan, conversational_planner, event_day
 
 logging.basicConfig(
     level=logging.INFO,
@@ -49,6 +49,7 @@ app.include_router(vendors.router, prefix="/api/v1")
 app.include_router(vendors.search_router)
 app.include_router(replan.router, prefix="/api/v1")
 app.include_router(conversational_planner.router, prefix="/api/v1")
+app.include_router(event_day.router, prefix="/api/v1")
 
 
 @app.on_event("startup")

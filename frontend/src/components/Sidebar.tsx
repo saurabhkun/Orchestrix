@@ -8,6 +8,7 @@ import {
   CheckSquare,
   Users,
   Sparkles,
+  Radio,
   Settings,
   X,
 } from 'lucide-react';
@@ -40,6 +41,7 @@ export default function Sidebar({ mobileOpen = false, onClose }: SidebarProps) {
     { to: '/timeline', icon: Clock, label: 'Timeline' },
     { to: '/budget', icon: Wallet, label: 'Budget' },
     { to: '/vendors', icon: Users, label: 'Vendors' },
+    { to: '/event-day', icon: Radio, label: 'Event Day' },
     { to: '/workspace', icon: Sparkles, label: 'AI Workspace' },
   ];
 
