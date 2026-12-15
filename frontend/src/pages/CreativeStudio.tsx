@@ -1,0 +1,851 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  Copy,
+  Download,
+  Image as ImageIcon,
+  Layers,
+  Palette,
+  RefreshCw,
+  Save,
+  Sparkles,
+  Trash2,
+} from 'lucide-react';
+import api from '../api/client';
+import type {
+  CreativeBudgetTier,
+  CreativeContentPayload,
+  CreativeDesignItem,
+  CreativeDesignType,
+} from '../api/types';
+import { useApp } from '../context/AppContext';
+import { Badge } from '@/components/ui/8bit/badge';
+import { Button } from '@/components/ui/8bit/button';
+import { Card } from '@/components/ui/8bit/card';
+import { Input, Textarea } from '@/components/ui/8bit/input';
+import { Select } from '@/components/ui/8bit/select';
+import { PageHeader } from '@/components/app/PageHeader';
+import { EmptyState, ErrorState, LoadingState } from '@/components/app/StateNotice';
+import { useToast } from '@/components/app/ToastContext';
+import CanvaStudioEditor from '@/components/creative/CanvaStudioEditor';
+import { buildTemplateDocument, type CanvasDocumentState } from '@/components/creative/editorTypes';
+import { APP_CONTAINER_CLASS } from '../data/landingContent';
+
+type StudioTab = 'theme' | 'moodboard' | 'invitation' | 'poster' | 'saved';
+
+const EMPTY_CONTENT: CreativeContentPayload = {
+  theme_name: '',
+  description: '',
+  visual_direction: '',
+  typography: { heading: 'Space Grotesk Bold', body: 'Space Grotesk', accent: 'Space Mono' },
+  colors: [
+    { name: 'Cream Paper', hex: '#F3E9D7', role: 'background' },
+    { name: 'Signal Orange', hex: '#FF6B35', role: 'primary' },
+    { name: 'Soft Lilac', hex: '#B8A1FF', role: 'secondary' },
+    { name: 'Espresso Ink', hex: '#1F1A17', role: 'typography' },
+  ],
+  decor: {
+    stage: '',
+    lighting: '',
+    flowers: '',
+    backdrops: '',
+    table_arrangements: '',
+  },
+  moodboard_references: [],
+  budget_alternatives: [],
+  cost_assumptions: [],
+  headline: 'Orchestrix Event',
+  subtitle: 'Save the date and join us',
+  date_text: '2027-05-15',
+  venue_text: 'Main Courtyard',
+  rsvp_text: 'RSVP 7 days prior',
+  cta_text: 'Confirm Attendance',
+  disclaimer:
+    'AI-generated creative concept and cost assumptions are illustrative only — not verified vendor quotations.',
+};
+
+export default function CreativeStudio() {
+  const { activeEvent, activeEventId, events } = useApp();
+  const { showToast } = useToast();
+
+  const [activeTab, setActiveTab] = useState<StudioTab>('theme');
+  const [selectedEventId, setSelectedEventId] = useState<string>(activeEventId || '');
+  const [eventName, setEventName] = useState(activeEvent?.name || '');
+  const [eventType, setEventType] = useState<string>(activeEvent?.event_type || 'wedding');
+  const [audience, setAudience] = useState('');
+  const [location, setLocation] = useState(activeEvent?.location || '');
+  const [eventDate, setEventDate] = useState(activeEvent?.event_date || '');
+  const [targetBudget, setTargetBudget] = useState(
+    activeEvent?.total_budget ? String(activeEvent.total_budget) : ''
+  );
+  const [budgetTier, setBudgetTier] = useState<CreativeBudgetTier>('balanced');
+  const [preferences, setPreferences] = useState(activeEvent?.preferences || '');
+
+  // Generated / active concept state
+  const [editingDesignId, setEditingDesignId] = useState<string | null>(null);
+  const [designTitle, setDesignTitle] = useState('');
+  const [content, setContent] = useState<CreativeContentPayload>(EMPTY_CONTENT);
+  const [usedAi, setUsedAi] = useState(false);
+  const [fallbackReason, setFallbackReason] = useState<string | null>(null);
+  const [visualDataUrl, setVisualDataUrl] = useState<string | null>(null);
+  const [canvasDoc, setCanvasDoc] = useState<CanvasDocumentState>(() =>
+    buildTemplateDocument('wedding', {
+      headline: activeEvent?.name || EMPTY_CONTENT.headline,
+      dateText: activeEvent?.event_date || EMPTY_CONTENT.date_text,
+      venueText: activeEvent?.location || EMPTY_CONTENT.venue_text,
+    })
+  );
+  const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
+  const autosaveTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (autosaveTimerRef.current) {
+        window.clearTimeout(autosaveTimerRef.current);
+      }
+    };
+  }, []);
+
+  const [generating, setGenerating] = useState(false);
+  const [generatingVisual, setGeneratingVisual] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  // Saved designs library
+  const [savedDesigns, setSavedDesigns] = useState<CreativeDesignItem[]>([]);
+  const [loadingSaved, setLoadingSaved] = useState(false);
+
+  const loadSavedDesigns = useCallback(async () => {
+    setLoadingSaved(true);
+    try {
+      const rows = await api.listCreativeDesigns();
+      setSavedDesigns(rows);
+    } catch (err: unknown) {
+      showToast(err instanceof Error ? err.message : 'Failed to load saved designs.', 'error');
+    } finally {
+      setLoadingSaved(false);
+    }
+  }, [showToast]);
+
+  useEffect(() => {
+    loadSavedDesigns();
+  }, [loadSavedDesigns]);
+
+  const handleAttachEventChange = (nextEventId: string) => {
+    setSelectedEventId(nextEventId);
+    const ev = events.find((e) => e.id === nextEventId);
+    if (ev) {
+      setEventName(ev.name);
+      setEventType(ev.event_type);
+      setLocation(ev.location);
+      setEventDate(ev.event_date);
+      setTargetBudget(String(ev.total_budget));
+      setPreferences(ev.preferences || '');
+      setContent((prev) => ({
+        ...prev,
+        headline: ev.name,
+        date_text: ev.event_date,
+        venue_text: ev.location,
+      }));
+      if (!editingDesignId) {
+        setCanvasDoc(
+          buildTemplateDocument(ev.event_type === 'birthday' ? 'birthday' : 'wedding', {
+            headline: ev.name,
+            dateText: ev.event_date,
+            venueText: ev.location,
+          })
+        );
+      }
+    }
+  };
+
+  const tabToDesignType = (tab: StudioTab): CreativeDesignType => {
+    if (tab === 'moodboard') return 'moodboard';
+    if (tab === 'invitation') return 'invitation';
+    if (tab === 'poster') return 'poster';
+    return 'theme';
+  };
+
+  const handleGenerate = async (explicitType?: CreativeDesignType) => {
+    if (generating) return;
+    setGenerating(true);
+    setError(null);
+    const targetType = explicitType || tabToDesignType(activeTab);
+
+    try {
+      const resp = await api.generateCreativeConcept({
+        design_type: targetType,
+        event_id: selectedEventId || undefined,
+        event_name: eventName.trim() || undefined,
+        event_type: eventType,
+        sub_category: eventType,
+        audience: audience.trim() || undefined,
+        location: location.trim() || undefined,
+        event_date: eventDate.trim() || undefined,
+        target_budget: targetBudget ? Number(targetBudget) : undefined,
+        budget_tier: budgetTier,
+        preferences: preferences.trim() || undefined,
+      });
+      setDesignTitle(resp.title);
+      setContent(resp.content);
+      setUsedAi(resp.used_ai);
+      setFallbackReason(resp.fallback_reason || null);
+      if (!editingDesignId || targetType === 'invitation' || targetType === 'poster') {
+        const templateKey =
+          targetType === 'poster'
+            ? eventType === 'college_fest'
+              ? 'college_fest'
+              : 'hackathon_poster'
+            : eventType === 'birthday'
+              ? 'birthday'
+              : 'wedding';
+        setCanvasDoc(
+          buildTemplateDocument(templateKey, {
+            headline: resp.content.headline,
+            subtitle: resp.content.subtitle,
+            dateText: resp.content.date_text,
+            venueText: resp.content.venue_text,
+            rsvpText: resp.content.rsvp_text,
+          })
+        );
+      }
+      showToast('Creative concept generated.', 'success');
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Failed to generate creative concept.');
+    } finally {
+      setGenerating(false);
+    }
+  };
+
+  const handleGenerateVisual = async () => {
+    if (generatingVisual) return;
+    setGeneratingVisual(true);
+    setError(null);
+    const prompt = `${content.theme_name || eventName || eventType} — ${content.visual_direction || preferences || 'Warm editorial decor'}`;
+    try {
+      const res = await api.generateCreativeVisual(prompt, tabToDesignType(activeTab));
+      setVisualDataUrl(res.image_data_url);
+      showToast('AI visual inspiration generated.', 'success');
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Visual generation failed.');
+    } finally {
+      setGeneratingVisual(false);
+    }
+  };
+
+  const handleSaveDesign = async () => {
+    if (saving) return;
+    const finalTitle = (designTitle || content.theme_name || eventName || 'Creative Concept').trim();
+    if (!finalTitle) {
+      setError('Generate or enter a design title before saving.');
+      return;
+    }
+
+    setSaving(true);
+    setSaveStatus('saving');
+    setError(null);
+    const payloadContent: CreativeContentPayload = {
+      ...content,
+      canvas: canvasDoc,
+    };
+    try {
+      if (editingDesignId) {
+        await api.updateCreativeDesign(editingDesignId, {
+          event_id: selectedEventId || null,
+          title: finalTitle,
+          budget_tier: budgetTier,
+          target_budget: targetBudget ? Number(targetBudget) : null,
+          content: payloadContent,
+          image_data_url: visualDataUrl,
+        });
+        setSaveStatus('saved');
+        showToast('Saved design updated.', 'success');
+      } else {
+        const created = await api.saveCreativeDesign({
+          event_id: selectedEventId || null,
+          design_type: tabToDesignType(activeTab),
+          title: finalTitle,
+          event_type: eventType,
+          budget_tier: budgetTier,
+          target_budget: targetBudget ? Number(targetBudget) : null,
+          content: payloadContent,
+          image_data_url: visualDataUrl,
+          used_ai: usedAi,
+        });
+        setEditingDesignId(created.id);
+        setSaveStatus('saved');
+        showToast('Design saved to your Creative Studio library.', 'success');
+      }
+      await loadSavedDesigns();
+    } catch (err: unknown) {
+      setSaveStatus('error');
+      setError(err instanceof Error ? err.message : 'Failed to save design.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleCanvasChange = useCallback(
+    (nextDoc: CanvasDocumentState) => {
+      setCanvasDoc(nextDoc);
+      if (!editingDesignId) return;
+      setSaveStatus('saving');
+      if (autosaveTimerRef.current) {
+        window.clearTimeout(autosaveTimerRef.current);
+      }
+      const snapshotTitle = (designTitle || content.theme_name || eventName || 'Creative Concept').trim();
+      const snapshotContent: CreativeContentPayload = { ...content, canvas: nextDoc };
+      autosaveTimerRef.current = window.setTimeout(async () => {
+        try {
+          await api.updateCreativeDesign(editingDesignId, {
+            event_id: selectedEventId || null,
+            title: snapshotTitle,
+            budget_tier: budgetTier,
+            target_budget: targetBudget ? Number(targetBudget) : null,
+            content: snapshotContent,
+            image_data_url: visualDataUrl,
+          });
+          setSavedDesigns((prev) =>
+            prev.map((d) =>
+              d.id === editingDesignId ? { ...d, title: snapshotTitle, content: snapshotContent } : d
+            )
+          );
+          setSaveStatus('saved');
+        } catch {
+          setSaveStatus('error');
+        }
+      }, 1500);
+    },
+    [budgetTier, content, designTitle, editingDesignId, eventName, selectedEventId, targetBudget, visualDataUrl]
+  );
+
+  const handleLoadDesign = (item: CreativeDesignItem) => {
+    setEditingDesignId(item.id);
+    setDesignTitle(item.title);
+    setSelectedEventId(item.event_id || '');
+    setEventType(item.event_type);
+    setBudgetTier((item.budget_tier as CreativeBudgetTier) || 'balanced');
+    setTargetBudget(item.target_budget ? String(item.target_budget) : '');
+    setContent({ ...EMPTY_CONTENT, ...item.content });
+    setVisualDataUrl(item.image_data_url || null);
+    setUsedAi(item.used_ai);
+    if (item.content?.canvas) {
+      setCanvasDoc(item.content.canvas);
+    } else {
+      setCanvasDoc(
+        buildTemplateDocument(item.design_type === 'poster' ? 'hackathon_poster' : 'wedding', {
+          headline: item.content?.headline || item.title,
+          subtitle: item.content?.subtitle,
+          dateText: item.content?.date_text,
+          venueText: item.content?.venue_text,
+          rsvpText: item.content?.rsvp_text,
+        })
+      );
+    }
+    setSaveStatus('saved');
+    if (item.design_type === 'invitation') setActiveTab('invitation');
+    else if (item.design_type === 'poster') setActiveTab('poster');
+    else if (item.design_type === 'moodboard') setActiveTab('moodboard');
+    else setActiveTab('theme');
+    showToast(`Loaded "${item.title}" into editor.`, 'success');
+  };
+
+  const handleDeleteDesign = async (id: string) => {
+    try {
+      await api.deleteCreativeDesign(id);
+      if (editingDesignId === id) setEditingDesignId(null);
+      showToast('Design deleted.', 'success');
+      await loadSavedDesigns();
+    } catch (err: unknown) {
+      showToast(err instanceof Error ? err.message : 'Could not delete design.', 'error');
+    }
+  };
+
+  const handleReattachDesignEvent = async (designId: string, nextEventId: string) => {
+    try {
+      await api.updateCreativeDesign(designId, { event_id: nextEventId || null });
+      showToast('Design event attachment updated.', 'success');
+      await loadSavedDesigns();
+    } catch (err: unknown) {
+      showToast(err instanceof Error ? err.message : 'Could not update attachment.', 'error');
+    }
+  };
+
+  const handleCopyShareSummary = async () => {
+    const summary = [
+      content.headline || designTitle,
+      content.subtitle,
+      `Date: ${content.date_text} | Venue: ${content.venue_text}`,
+      content.rsvp_text,
+      content.visual_direction,
+    ]
+      .filter(Boolean)
+      .join('\n');
+    try {
+      await navigator.clipboard.writeText(summary);
+      showToast('Shareable concept summary copied.', 'success');
+    } catch {
+      showToast('Clipboard copy failed.', 'error');
+    }
+  };
+
+  return (
+    <div className={`${APP_CONTAINER_CLASS} py-6 space-y-6`}>
+      <PageHeader
+        title="Creative Studio"
+        subtitle="Generate themes, decoration concepts, moodboards, downloadable invitations, and posters grounded in your budget."
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            {editingDesignId && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  setEditingDesignId(null);
+                  setDesignTitle('');
+                }}
+              >
+                New Draft
+              </Button>
+            )}
+            <Button type="button" size="sm" disabled={saving} onClick={handleSaveDesign}>
+              <Save size={13} aria-hidden="true" />
+              {saving ? 'Saving...' : editingDesignId ? 'Update Saved Design' : 'Save Design'}
+            </Button>
+          </div>
+        }
+      />
+
+      {/* Studio Navigation Tabs */}
+      <div className="flex flex-wrap gap-2" role="tablist" aria-label="Creative Studio modes">
+        {(
+          [
+            { id: 'theme', label: 'Theme & Decor' },
+            { id: 'moodboard', label: 'Moodboard' },
+            { id: 'invitation', label: 'Invitation Studio' },
+            { id: 'poster', label: 'Poster Studio' },
+            { id: 'saved', label: `Saved Designs (${savedDesigns.length})` },
+          ] as { id: StudioTab; label: string }[]
+        ).map((tab) => (
+          <Button
+            key={tab.id}
+            type="button"
+            role="tab"
+            aria-selected={activeTab === tab.id}
+            variant={activeTab === tab.id ? 'default' : 'outline'}
+            size="sm"
+            onClick={() => setActiveTab(tab.id)}
+          >
+            {tab.label}
+          </Button>
+        ))}
+      </div>
+
+      {error && <ErrorState message={error} />}
+
+      {(activeTab === 'invitation' || activeTab === 'poster') && (
+        <CanvaStudioEditor
+          doc={canvasDoc}
+          designTitle={designTitle || content.theme_name || eventName || 'Creative Concept'}
+          saveStatus={saveStatus}
+          onChangeDoc={handleCanvasChange}
+        />
+      )}
+
+      {(activeTab === 'theme' || activeTab === 'moodboard') && (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          {/* LEFT: Brief & Generator Controls */}
+          <Card className="lg:col-span-4 p-5 space-y-4">
+            <div className="flex items-center gap-2 pb-3 border-b-2 border-[#1F1A17]">
+              <Palette size={17} aria-hidden="true" />
+              <h2 className="font-pixel text-[20px] font-bold text-[#1F1A17] leading-none">
+                Creative Brief
+              </h2>
+            </div>
+
+            <div className="space-y-3">
+              <div className="space-y-1">
+                <label htmlFor="cs-event" className="block font-retro-mono text-[11px] font-bold uppercase">
+                  Attach to event (optional)
+                </label>
+                <Select
+                  id="cs-event"
+                  value={selectedEventId}
+                  onChange={(e) => handleAttachEventChange(e.target.value)}
+                >
+                  <option value="">Standalone draft</option>
+                  {events.map((ev) => (
+                    <option key={ev.id} value={ev.id}>
+                      {ev.name} ({ev.event_date})
+                    </option>
+                  ))}
+                </Select>
+              </div>
+
+              <div className="space-y-1">
+                <label htmlFor="cs-name" className="block font-retro-mono text-[11px] font-bold uppercase">
+                  Event / concept name
+                </label>
+                <Input
+                  id="cs-name"
+                  placeholder="e.g., Royal Courtyard Sangeet"
+                  value={eventName}
+                  onChange={(e) => setEventName(e.target.value)}
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <label htmlFor="cs-type" className="block font-retro-mono text-[11px] font-bold uppercase">
+                    Event type
+                  </label>
+                  <Select id="cs-type" value={eventType} onChange={(e) => setEventType(e.target.value)}>
+                    <option value="wedding">Wedding</option>
+                    <option value="birthday">Birthday</option>
+                    <option value="college_fest">College Fest</option>
+                    <option value="corporate">Corporate</option>
+                    <option value="community">Community</option>
+                    <option value="other">Other</option>
+                  </Select>
+                </div>
+
+                <div className="space-y-1">
+                  <label htmlFor="cs-tier" className="block font-retro-mono text-[11px] font-bold uppercase">
+                    Budget tier
+                  </label>
+                  <Select
+                    id="cs-tier"
+                    value={budgetTier}
+                    onChange={(e) => setBudgetTier(e.target.value as CreativeBudgetTier)}
+                  >
+                    <option value="economy">Economy</option>
+                    <option value="balanced">Balanced</option>
+                    <option value="premium">Premium</option>
+                  </Select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <label htmlFor="cs-budget" className="block font-retro-mono text-[11px] font-bold uppercase">
+                    Budget (INR)
+                  </label>
+                  <Input
+                    id="cs-budget"
+                    type="number"
+                    min={0}
+                    placeholder="e.g., 350000"
+                    value={targetBudget}
+                    onChange={(e) => setTargetBudget(e.target.value)}
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label htmlFor="cs-audience" className="block font-retro-mono text-[11px] font-bold uppercase">
+                    Audience
+                  </label>
+                  <Input
+                    id="cs-audience"
+                    placeholder="e.g., 200 students"
+                    value={audience}
+                    onChange={(e) => setAudience(e.target.value)}
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-1">
+                <label htmlFor="cs-prefs" className="block font-retro-mono text-[11px] font-bold uppercase">
+                  Style &amp; color preferences
+                </label>
+                <Textarea
+                  id="cs-prefs"
+                  rows={2}
+                  placeholder="Marigold florals, warm string lights, outdoor lawn..."
+                  value={preferences}
+                  onChange={(e) => setPreferences(e.target.value)}
+                />
+              </div>
+
+              <Button
+                type="button"
+                className="w-full"
+                disabled={generating}
+                onClick={() => handleGenerate()}
+              >
+                {generating ? (
+                  <>
+                    <RefreshCw size={14} className="animate-spin" aria-hidden="true" />
+                    Generating...
+                  </>
+                ) : (
+                  <>
+                    <Sparkles size={14} aria-hidden="true" />
+                    Generate Concept
+                  </>
+                )}
+              </Button>
+            </div>
+          </Card>
+
+          {/* RIGHT: Workspace Output + Editors */}
+          <div className="lg:col-span-8 space-y-5">
+            {fallbackReason && (
+              <div className="px-3.5 py-2 border-2 border-[#1F1A17] bg-[#EADEC9] font-retro-mono text-xs text-[#4D433C]">
+                {fallbackReason}
+              </div>
+            )}
+
+            {/* Theme, Color Palette & Typography */}
+            <Card className="p-5 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b-2 border-[#1F1A17]">
+                <div className="min-w-0 flex-1">
+                  <Input
+                    aria-label="Design title"
+                    placeholder="Concept title"
+                    value={designTitle || content.theme_name}
+                    onChange={(e) => setDesignTitle(e.target.value)}
+                    className="font-pixel text-lg font-bold"
+                  />
+                </div>
+                <div className="flex items-center gap-2">
+                  <Badge variant={usedAi ? 'success' : 'secondary'} font="mono">
+                    {usedAi ? 'Live Groq AI' : 'Template Concept'}
+                  </Badge>
+                  <Button type="button" size="sm" variant="outline" onClick={handleCopyShareSummary}>
+                    <Copy size={13} aria-hidden="true" />
+                    Share Copy
+                  </Button>
+                </div>
+              </div>
+
+              {content.description && (
+                <p className="font-retro-body text-sm text-[#1F1A17] leading-relaxed">
+                  {content.description}
+                </p>
+              )}
+              {content.visual_direction && (
+                <p className="font-retro-mono text-xs text-[#4D433C]">
+                  Visual direction: {content.visual_direction}
+                </p>
+              )}
+
+              {/* Palette & Typography */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <span className="font-retro-mono text-[11px] font-bold uppercase text-[#1F1A17] block">
+                    Color palette
+                  </span>
+                  <div className="grid grid-cols-2 gap-2">
+                    {content.colors.map((sw, idx) => (
+                      <div key={idx} className="p-2 border-2 border-[#1F1A17] bg-[#F3E9D7] flex items-center gap-2">
+                        <span
+                          className="w-6 h-6 border-2 border-[#1F1A17] shrink-0"
+                          style={{ backgroundColor: sw.hex }}
+                          aria-hidden="true"
+                        />
+                        <div className="min-w-0">
+                          <span className="font-retro-body text-xs font-bold text-[#1F1A17] block truncate">
+                            {sw.name}
+                          </span>
+                          <span className="font-retro-mono text-[10px] text-[#4D433C] uppercase">
+                            {sw.hex}
+                          </span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  <span className="font-retro-mono text-[11px] font-bold uppercase text-[#1F1A17] block">
+                    Typography pairing
+                  </span>
+                  <div className="p-3 border-2 border-[#1F1A17] bg-[#F3E9D7] space-y-1 font-retro-mono text-xs">
+                    <div>Heading: {content.typography.heading || 'Space Grotesk Bold'}</div>
+                    <div>Body: {content.typography.body || 'Space Grotesk Regular'}</div>
+                    <div>Accent: {content.typography.accent || 'Space Mono Uppercase'}</div>
+                  </div>
+                </div>
+              </div>
+            </Card>
+
+            {/* Decor Breakdown (Theme & Decor Tab) */}
+            {activeTab === 'theme' && content.decor && (
+              <Card className="p-5 space-y-3">
+                <div className="flex items-center gap-2 pb-2 border-b-2 border-[#1F1A17]">
+                  <Layers size={16} aria-hidden="true" />
+                  <h3 className="font-pixel text-[18px] font-bold text-[#1F1A17] leading-none">
+                    Decoration Blueprint
+                  </h3>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                  {[
+                    { label: 'Stage decoration', val: content.decor.stage },
+                    { label: 'Lighting setup', val: content.decor.lighting },
+                    { label: 'Flowers & botanicals', val: content.decor.flowers },
+                    { label: 'Backdrops & photo spots', val: content.decor.backdrops },
+                    { label: 'Table arrangements', val: content.decor.table_arrangements },
+                  ].map((d) => (
+                    <div key={d.label} className="p-3 border-2 border-[#1F1A17] bg-[#F3E9D7] space-y-1">
+                      <span className="font-retro-mono text-[11px] font-bold uppercase text-[#1F1A17] block">
+                        {d.label}
+                      </span>
+                      <p className="font-retro-body text-xs text-[#4D433C]">
+                        {d.val || 'Click Generate Concept to populate recommendations.'}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              </Card>
+            )}
+
+            {/* Moodboard + Optional AI Image Preview */}
+            {activeTab === 'moodboard' && (
+              <Card className="p-5 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b-2 border-[#1F1A17]">
+                  <h3 className="font-pixel text-[18px] font-bold text-[#1F1A17] leading-none">
+                    Moodboard &amp; Visual Reference
+                  </h3>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    disabled={generatingVisual}
+                    onClick={handleGenerateVisual}
+                  >
+                    <ImageIcon size={13} aria-hidden="true" />
+                    {generatingVisual ? 'Generating visual...' : 'Generate AI Visual Concept'}
+                  </Button>
+                </div>
+
+                {content.moodboard_references.length > 0 && (
+                  <ul className="list-disc pl-5 space-y-1 font-retro-body text-sm text-[#1F1A17]">
+                    {content.moodboard_references.map((ref, i) => (
+                      <li key={i}>{ref}</li>
+                    ))}
+                  </ul>
+                )}
+
+                {visualDataUrl ? (
+                  <div className="space-y-2">
+                    <img
+                      src={visualDataUrl}
+                      alt="Generated event moodboard visual"
+                      className="w-full max-h-[380px] object-cover border-2 border-[#1F1A17]"
+                    />
+                    <a
+                      href={visualDataUrl}
+                      download="orchestrix-moodboard.png"
+                      className="inline-flex items-center gap-1.5 font-retro-mono text-xs font-bold underline text-[#1F1A17]"
+                    >
+                      <Download size={12} aria-hidden="true" />
+                      Download Visual PNG
+                    </a>
+                  </div>
+                ) : (
+                  <p className="font-retro-mono text-xs text-[#4D433C]">
+                    Optional: Click &quot;Generate AI Visual Concept&quot; for an AI-rendered moodboard image (rate-limited to conserve API quota).
+                  </p>
+                )}
+              </Card>
+            )}
+
+            {/* Budget-Based Alternatives & Cost Assumptions */}
+            {(content.budget_alternatives.length > 0 || content.cost_assumptions.length > 0) && (
+              <Card className="p-5 space-y-3">
+                <h3 className="font-pixel text-[18px] font-bold text-[#1F1A17] leading-none">
+                  Budget-Based Alternatives &amp; Cost Assumptions
+                </h3>
+                {content.budget_alternatives.length > 0 && (
+                  <div className="space-y-2">
+                    {content.budget_alternatives.map((alt, i) => (
+                      <div key={i} className="p-3 border-2 border-[#1F1A17] bg-[#F3E9D7] space-y-1 text-xs">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="font-retro-mono font-bold text-[#1F1A17]">{alt.area}</span>
+                          <Badge variant="success" font="mono">Est. savings: {alt.estimated_saving_pct}</Badge>
+                        </div>
+                        <p className="font-retro-body text-[#4D433C]">
+                          <strong>Standard:</strong> {alt.premium_option}
+                        </p>
+                        <p className="font-retro-body text-[#1F1A17]">
+                          <strong>Affordable swap:</strong> {alt.affordable_alternative}
+                        </p>
+                        <p className="font-retro-mono text-[11px] text-[#4D433C]">
+                          Assumption: {alt.cost_assumption}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                <p className="font-retro-mono text-[11px] text-[#4D433C] pt-1">
+                  {content.disclaimer}
+                </p>
+              </Card>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* TAB 5: SAVED DESIGNS LIBRARY */}
+      {activeTab === 'saved' && (
+        <div className="space-y-4">
+          {loadingSaved ? (
+            <LoadingState message="Loading saved Creative Studio designs..." />
+          ) : savedDesigns.length === 0 ? (
+            <EmptyState
+              title="No saved designs yet"
+              description="Generate a theme, moodboard, invitation, or poster and click Save Design to store it here."
+            />
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+              {savedDesigns.map((d) => (
+                <Card key={d.id} className="p-4 space-y-3 flex flex-col justify-between">
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <Badge variant="secondary" font="mono">{d.design_type}</Badge>
+                      <Badge variant="outline" font="mono">{d.budget_tier}</Badge>
+                    </div>
+                    <h3 className="font-pixel text-[18px] font-bold text-[#1F1A17] leading-tight">
+                      {d.title}
+                    </h3>
+                    <p className="font-retro-body text-xs text-[#4D433C] line-clamp-3">
+                      {d.content?.description || d.content?.visual_direction || ''}
+                    </p>
+                  </div>
+
+                  <div className="space-y-2 pt-2 border-t border-[#1F1A17]/20">
+                    <Select
+                      aria-label={`Attach ${d.title} to event`}
+                      value={d.event_id || ''}
+                      onChange={(e) => handleReattachDesignEvent(d.id, e.target.value)}
+                      className="py-1 text-xs"
+                    >
+                      <option value="">Standalone (unattached)</option>
+                      {events.map((ev) => (
+                        <option key={ev.id} value={ev.id}>
+                          {ev.name}
+                        </option>
+                      ))}
+                    </Select>
+                    <div className="flex items-center justify-between gap-2">
+                      <Button type="button" size="sm" variant="outline" onClick={() => handleLoadDesign(d)}>
+                        Edit / Regenerate
+                      </Button>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteDesign(d.id)}
+                        aria-label={`Delete ${d.title}`}
+                        className="p-1.5 border-2 border-[#1F1A17] bg-[#F3E9D7] hover:bg-[#D93A2B] hover:text-white cursor-pointer"
+                      >
+                        <Trash2 size={13} aria-hidden="true" />
+                      </button>
+                    </div>
+                  </div>
+                </Card>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

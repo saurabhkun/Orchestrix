@@ -60,3 +60,4 @@ class Event(Base):
     run_of_show_items = relationship("RunOfShowItem", back_populates="event", cascade="all, delete-orphan")
     notifications = relationship("EventNotification", back_populates="event", cascade="all, delete-orphan")
     emergency_items = relationship("EmergencyPlanItem", back_populates="event", cascade="all, delete-orphan")
+    creative_designs = relationship("CreativeDesign", back_populates="event")

@@ -403,3 +403,74 @@ export interface EventDayAssistantResponse {
   fallback_reason?: string | null;
   caution_notice: string;
 }
+export type CreativeDesignType = 'theme' | 'decor' | 'invitation' | 'moodboard' | 'poster';
+export type CreativeBudgetTier = 'economy' | 'balanced' | 'premium';
+
+export interface CreativeColorSwatch {
+  name: string;
+  hex: string;
+  role: string;
+}
+
+export interface CreativeDecorSection {
+  stage: string;
+  lighting: string;
+  flowers: string;
+  backdrops: string;
+  table_arrangements: string;
+}
+
+export interface CreativeBudgetAlternative {
+  area: string;
+  premium_option: string;
+  affordable_alternative: string;
+  estimated_saving_pct: string;
+  cost_assumption: string;
+}
+
+export interface CreativeContentPayload {
+  theme_name: string;
+  description: string;
+  visual_direction: string;
+  typography: Record<string, string>;
+  colors: CreativeColorSwatch[];
+  decor?: CreativeDecorSection | null;
+  moodboard_references: string[];
+  budget_alternatives: CreativeBudgetAlternative[];
+  cost_assumptions: string[];
+  headline: string;
+  subtitle: string;
+  date_text: string;
+  venue_text: string;
+  rsvp_text: string;
+  cta_text: string;
+  disclaimer: string;
+  canvas?: import('../components/creative/editorTypes').CanvasDocumentState;
+}
+
+export interface CreativeGenerateResponse {
+  design_type: CreativeDesignType;
+  title: string;
+  event_type: string;
+  budget_tier: CreativeBudgetTier;
+  target_budget?: number | null;
+  content: CreativeContentPayload;
+  used_ai: boolean;
+  fallback_reason?: string | null;
+}
+
+export interface CreativeDesignItem {
+  id: string;
+  user_id: string;
+  event_id?: string | null;
+  design_type: CreativeDesignType | string;
+  title: string;
+  event_type: string;
+  budget_tier: CreativeBudgetTier | string;
+  target_budget?: number | null;
+  content: CreativeContentPayload;
+  image_data_url?: string | null;
+  used_ai: boolean;
+  created_at?: string | null;
+  updated_at?: string | null;
+}

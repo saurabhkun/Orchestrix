@@ -55,7 +55,7 @@ def get_db():
 def init_db():
     """Initialize tables for development, SQLite tests, and cold serverless starts."""
     global _db_initialized
-    from app.models import user, event, budget, task, vendor, plan, event_day  # noqa: F401
+    from app.models import user, event, budget, task, vendor, plan, event_day, creative_studio  # noqa: F401
 
     Base.metadata.create_all(bind=engine)
     _db_initialized = True

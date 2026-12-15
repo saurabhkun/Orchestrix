@@ -9,6 +9,7 @@ import {
   Users,
   Sparkles,
   Radio,
+  Palette,
   Settings,
   X,
 } from 'lucide-react';
@@ -42,6 +43,7 @@ export default function Sidebar({ mobileOpen = false, onClose }: SidebarProps) {
     { to: '/budget', icon: Wallet, label: 'Budget' },
     { to: '/vendors', icon: Users, label: 'Vendors' },
     { to: '/event-day', icon: Radio, label: 'Event Day' },
+    { to: '/creative', icon: Palette, label: 'Creative Studio' },
     { to: '/workspace', icon: Sparkles, label: 'AI Workspace' },
   ];
 

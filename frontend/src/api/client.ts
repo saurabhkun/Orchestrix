@@ -202,6 +202,34 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ question }),
     }),
+
+  // Creative Studio
+  generateCreativeConcept: (data: Record<string, unknown>) =>
+    request<import('./types').CreativeGenerateResponse>('/creative/generate', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
+  generateCreativeVisual: (prompt: string, designType: string) =>
+    request<{ image_data_url: string; model_used: string; disclaimer: string }>('/creative/visual-preview', {
+      method: 'POST',
+      body: JSON.stringify({ prompt, design_type: designType }),
+    }),
+  listCreativeDesigns: (eventId?: string) =>
+    request<import('./types').CreativeDesignItem[]>(
+      eventId ? `/creative/designs?event_id=${encodeURIComponent(eventId)}` : '/creative/designs'
+    ),
+  saveCreativeDesign: (data: Record<string, unknown>) =>
+    request<import('./types').CreativeDesignItem>('/creative/designs', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
+  updateCreativeDesign: (designId: string, data: Record<string, unknown>) =>
+    request<import('./types').CreativeDesignItem>(`/creative/designs/${designId}`, {
+      method: 'PUT',
+      body: JSON.stringify(data),
+    }),
+  deleteCreativeDesign: (designId: string) =>
+    request<void>(`/creative/designs/${designId}`, { method: 'DELETE' }),
 };
 
 export default api;
