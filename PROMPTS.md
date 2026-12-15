@@ -2,7 +2,8 @@
 
 ## 1. Tools Used and Roles
 
-- **Antigravity (Google Deepmind agentic IDE) & Claude:** Used interactively for codebase audits, architecture restructuring, multi-step frontend redesign, backend FastAPI/PlanForge implementation, test writing, and deployment verification.
+- **Antigravity (Google Deepmind agentic IDE):** Implemented and verified the FastAPI backend, three-agent orchestrator, PlanForge constraint engines, frontend integrations, and automated test suites.
+- **Claude:** Provided UI direction, the anti-slop visual avoid-list, and step-by-step frontend redesign prompts.
 - **Groq Python SDK (runtime LLM):** Runs the sequential three-agent synthesis (`Mastermind`, `Workhorse`, `Devil's Advocate`) and natural-language replan parsing when `GROQ_API_KEY` is configured, falling back to deterministic templates when absent or unavailable.
 - **Google Gemini Live API & `gemini-2.5-flash-image` (runtime, optional):** Powers bidirectional WebSocket audio planning (`/api/v1/planner/live-token`) and Creative Studio visual previews (`/api/v1/creative/visual-preview`) when `GEMINI_API_KEY` is configured.
 - **Maintainers:** [@saurabhkun](https://github.com/saurabhkun) and [@samruddhi-space](https://github.com/samruddhi-space).

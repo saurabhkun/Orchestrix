@@ -66,9 +66,47 @@ flowchart LR
 
 ## Try It in 60 Seconds
 
-1. **Sign in:** Open <https://frontend-chi-pied-48.vercel.app/login>, create an account (or click **Quick Evaluator Login** once the latest auth commit is pushed).
+1. **Sign in:** Open <https://frontend-chi-pied-48.vercel.app/login> and click **Quick Evaluator Login** (`evaluator@orchestrix.ai` / `OrchestrixDemo@2026`), or create your own account.
 2. **Generate and inspect a plan:** Go to **Planner** (`/planner`), enter an event (or use the conversational/voice planner), click **Generate Plan**, and inspect the `Mastermind -> Workhorse -> Devil's Advocate` handoff, severity-sorted risks, and PlanForge checks before saving.
 3. **Test a replan block or budget change:** Open **AI Workspace** (`/workspace`) and preview a sharp budget cut below mandatory/committed spend to see PlanForge block acceptance, or explore **Budget** (`/budget`), **Vendors** (`/vendors`), **Event Day** (`/event-day`), and **Creative Studio** (`/creative`).
+
+---
+
+## How It Was Built
+
+- **Tools & Roles:** **Antigravity** implemented and verified the FastAPI backend, three-agent orchestrator, PlanForge constraint engines, frontend integrations, and automated tests. **Claude** guided the UI direction, design-system avoid-list, and step-by-step frontend redesign prompts. **Groq** runs the three-agent synthesis and replan parsing at runtime (with deterministic fallback).
+- **Contributors:** [@saurabhkun](https://github.com/saurabhkun) and [@samruddhi-space](https://github.com/samruddhi-space).
+- **Order of Work:** Multi-page route separation (`/`, `/login`, `/signup`, workspace routes) -> pixel-beige retro design system -> Steps 1 to 4 frontend redesign (Auth, Dashboard, Planner/Workspace, Settings/Budget/Vendors) -> Google Places vendor discovery, Brevo password reset, Conversational/Gemini Live voice planner, Event-Day Assistant, Creative Studio canvas editor, and one-click evaluator login.
+- **Mistakes Caught Along the Way:**
+  - Removed a Settings diagnostic panel that hardcoded `"SQLite"` even when connected to PostgreSQL.
+  - Removed duplicate risk rendering on the Dashboard and fixed mismatched `v1` vs `v2` budget totals on the landing page.
+  - Added explicit `is_ai_generated: false` fallback banners and `"unverified estimates"` notices so untested AI outputs are never presented as confirmed quotes.
+  - Fixed `event_service.py` omitting `preferences` in event summary responses, plus 6 Creative Studio canvas QA defects (upload gallery overwrite, locked-element edits, inline text undo, mobile auto-fit zoom, `object-cover` export, and autosave list sync).
+
+---
+
+## Key Prompts
+
+Six real prompts from runtime and development (see [PROMPTS.md](PROMPTS.md) for the full prompt log and JSON schemas):
+
+1. **Runtime: Mastermind (`backend/app/services/agent_orchestrator.py`):**
+   > `You are MASTERMIND (Agent 1: Event Strategist) in Orchestrix AI. Understand the organizer's requirements, design a cohesive event strategy, and identify critical requirements the user may have overlooked (permits, power backup, dietary needs, contingency, accessibility, weather backup). Respond ONLY with valid JSON.`
+   - Produced: Structured `MastermindStrategy` JSON (pillars, missed requirements, recommended categories, milestones).
+2. **Runtime: Workhorse (`backend/app/services/agent_orchestrator.py`):**
+   > `You are WORKHORSE (Agent 2: Execution Planner) in Orchestrix AI. Convert the event strategy into a concrete execution plan with INR budget allocations, actionable tasks with prerequisite dependency indices, staggered deadlines before the event date, and unconfirmed vendor resource categories. Never invent real vendor names or confirmed prices. Respond ONLY with valid JSON.`
+   - Produced: `ExecutionPlan` JSON passed to PlanForge for OR-Tools budget and Kahn schedule validation.
+3. **Runtime: Devil's Advocate (`backend/app/services/agent_orchestrator.py`):**
+   > `You are DEVIL'S ADVOCATE (Agent 3: Critical Reviewer) in Orchestrix AI. Independently critique the proposed event plan. DO NOT rubber-stamp or approve plans blindly. Hunt for budget overruns, underestimated per-guest costs, missing mandatory items, unrealistic deadlines, missing dependencies, vendor bottlenecks, and guest-count/location risks. Respond ONLY with valid JSON.`
+   - Produced: `DevilsAdvocateReview` with severity-ranked risks and bounded revision triggers (`<= 2` rounds).
+4. **Build: Pixel-Beige Visual Direction:**
+   > `THEME: beige, Gen Z, pixel-retro, like a playful planning game, but still a usable product. COLOURS (define as tokens, remove all the dark green): Background #F3E9D7, Cards #FBF5E9, Text and borders #1F1A17, Primary accent #FF6B35, Secondary #B8A1FF, Success #A8D5A2, Risk #D93A2B.`
+   - Produced: Replaced the earlier dark-green/serif aesthetic with unified retro design tokens and `8bit` UI primitives.
+5. **Build: Step 3 Event Creation & Workspace:**
+   > `While generating, show one honest working state. No fake per-agent progress or percentages. Result: show Mastermind, Workhorse and Devil's Advocate as a handoff using the real agent trace, not three identical cards. Say clearly when the deterministic fallback was used, and keep the "estimates are unverified" notice.`
+   - Produced: Honest single-spinner generation, real sequential agent handoff view, and explicit fallback/unverified notices in `EventPlannerFlow.tsx` and `AIWorkspace.tsx`.
+6. **Build: Step 4 Settings, Budget & Vendors:**
+   > `Settings: rename to "Event Settings". Remove the System Diagnostic panel (it hardcodes "SQLite"). Under the form, say plainly that saving updates event details but does not re-plan budgets or task dates, and link to Workspace for re-planning.`
+   - Produced: Accurate Event Settings copy, mobile-friendly budget tables with text alternatives for charts, and comparable vendor tables.
 
 ---
 
@@ -178,11 +216,7 @@ flowchart TB
 
 ---
 
-## Built with AI
-
-Orchestrix AI was designed and iterated using AI-assisted engineering workflows alongside manual architecture reviews and deterministic test suites. Prompt logs and workflow notes are tracked in [PROMPTS.md](PROMPTS.md) (add `PROMPTS.md` at the repository root if not yet committed).
-
-### Contributors
+## Contributors
 
 - [@saurabhkun](https://github.com/saurabhkun)
 - [@samruddhi-space](https://github.com/samruddhi-space)
