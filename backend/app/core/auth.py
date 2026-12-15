@@ -60,6 +60,16 @@ def get_current_user(
     return user
 
 
+def require_admin(current_user: User = Depends(get_current_user)) -> User:
+    """Dependency enforcing admin moderation permissions via ADMIN_EMAILS allowlist."""
+    if not settings.is_admin_email(current_user.email):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Admin permissions required for moderation actions.",
+        )
+    return current_user
+
+
 def get_user_event_or_404(db: Session, event_id: str, user_id: str) -> Event:
     """
     Ensure the event exists and is strictly owned by the authenticated user.

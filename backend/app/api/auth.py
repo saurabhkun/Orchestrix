@@ -9,6 +9,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status, 
 from sqlalchemy.orm import Session
 from sqlalchemy import func
 
+from app.config import settings
 from app.database import get_db
 from app.models.user import User
 from app.schemas.user import (
@@ -79,6 +80,16 @@ def clear_password_reset_rate_limits() -> None:
     _reset_rate_limiter.clear()
 
 
+def _to_user_response(user: User) -> UserResponse:
+    return UserResponse(
+        id=user.id,
+        email=user.email,
+        name=user.name,
+        is_admin=settings.is_admin_email(user.email),
+        created_at=user.created_at,
+    )
+
+
 @router.post("/register", response_model=Token, status_code=status.HTTP_201_CREATED)
 def register(data: UserCreate, response: Response, db: Session = Depends(get_db)):
     """Register a new user account."""
@@ -111,7 +122,7 @@ def register(data: UserCreate, response: Response, db: Session = Depends(get_db)
     return Token(
         access_token=access_token,
         token_type="bearer",
-        user=UserResponse.model_validate(user),
+        user=_to_user_response(user),
     )
 
 
@@ -133,7 +144,7 @@ def login(data: UserLogin, response: Response, db: Session = Depends(get_db)):
     return Token(
         access_token=access_token,
         token_type="bearer",
-        user=UserResponse.model_validate(user),
+        user=_to_user_response(user),
     )
 
 
@@ -147,7 +158,7 @@ def logout(response: Response):
 @router.get("/me", response_model=UserResponse)
 def get_me(current_user: User = Depends(get_current_user)):
     """Retrieve the authenticated user's profile."""
-    return UserResponse.model_validate(current_user)
+    return _to_user_response(current_user)
 
 
 @router.post("/forgot-password")

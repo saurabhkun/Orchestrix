@@ -436,6 +436,7 @@ export interface EventDayAssistantResponse {
   fallback_reason?: string | null;
   caution_notice: string;
 }
+
 export type CreativeDesignType = 'theme' | 'decor' | 'invitation' | 'moodboard' | 'poster';
 export type CreativeBudgetTier = 'economy' | 'balanced' | 'premium';
 
@@ -506,4 +507,76 @@ export interface CreativeDesignItem {
   used_ai: boolean;
   created_at?: string | null;
   updated_at?: string | null;
+}
+
+export interface GalleryItem {
+  id: string;
+  user_id: string;
+  author_name?: string | null;
+  event_id?: string | null;
+  title: string;
+  event_type: string;
+  decor_style?: string | null;
+  description: string;
+  image_url?: string | null;
+  before_image_url?: string | null;
+  after_image_url?: string | null;
+  is_before_after: boolean;
+  moderation_status: string;
+  created_at?: string | null;
+}
+
+export interface CustomerReviewItem {
+  id: string;
+  user_id: string;
+  author_name?: string | null;
+  event_id?: string | null;
+  vendor_id?: string | null;
+  target_type: 'platform' | 'vendor' | string;
+  vendor_name?: string | null;
+  rating: number;
+  title: string;
+  comment: string;
+  is_testimonial: boolean;
+  is_verified_customer: boolean;
+  moderation_status: string;
+  report_count: number;
+  report_reason?: string | null;
+  created_at?: string | null;
+}
+
+export interface SuccessStoryItem {
+  id: string;
+  user_id: string;
+  author_name?: string | null;
+  event_id?: string | null;
+  title: string;
+  event_type: string;
+  budget_range: string;
+  services_used: string;
+  challenges: string;
+  solutions: string;
+  outcome: string;
+  moderation_status: string;
+  created_at?: string | null;
+}
+
+export interface SupportRequestItem {
+  id: string;
+  user_id: string;
+  event_id?: string | null;
+  request_type: 'support' | 'complaint' | 'suggestion' | string;
+  subject: string;
+  description: string;
+  status: 'open' | 'in_review' | 'resolved' | string;
+  admin_notes?: string | null;
+  created_at?: string | null;
+  updated_at?: string | null;
+}
+
+export interface FaqItem {
+  id: string;
+  question: string;
+  answer: string;
+  category: string;
 }

@@ -23,6 +23,7 @@ const Vendors = lazy(() => import('./pages/Vendors'));
 const AIWorkspace = lazy(() => import('./pages/AIWorkspace'));
 const EventDay = lazy(() => import('./pages/EventDay'));
 const CreativeStudio = lazy(() => import('./pages/CreativeStudio'));
+const Community = lazy(() => import('./pages/Community'));
 const Settings = lazy(() => import('./pages/Settings'));
 const NotFound = lazy(() => import('./pages/NotFound'));
 
@@ -129,6 +130,7 @@ export default function App() {
                 <Route path="/vendors" element={<Vendors />} />
                 <Route path="/event-day" element={<EventDay />} />
                 <Route path="/creative" element={<CreativeStudio />} />
+                <Route path="/community" element={<Community />} />
                 <Route path="/settings" element={<Settings />} />
               </Route>
 

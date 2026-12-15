@@ -31,6 +31,15 @@ class Settings(BaseSettings):
     mail_from: str = ""
     frontend_url: str = "http://localhost:5173"
 
+    # Admin moderation allowlist (comma-separated emails)
+    admin_emails: str = ""
+
+    def is_admin_email(self, email: str) -> bool:
+        if not email or not self.admin_emails:
+            return False
+        allow = {e.strip().lower() for e in self.admin_emails.split(",") if e.strip()}
+        return email.strip().lower() in allow
+
     # Cookie security settings
     cookie_secure: bool = False  # Set to True in production (HTTPS)
     cookie_samesite: str = "lax"  # "lax" for same-site / local, "none" for cross-site

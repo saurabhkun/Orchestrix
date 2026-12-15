@@ -240,6 +240,77 @@ export const api = {
     }),
   deleteCreativeDesign: (designId: string) =>
     request<void>(`/creative/designs/${designId}`, { method: 'DELETE' }),
+
+  // Customer Experience (Gallery, Reviews, Stories, Support, Moderation)
+  listFaqs: () => request<import('./types').FaqItem[]>('/community/faqs'),
+  listGallery: (params?: { event_type?: string; before_after?: boolean; q?: string }) => {
+    const qs = new URLSearchParams();
+    if (params?.event_type && params.event_type !== 'all') qs.set('event_type', params.event_type);
+    if (params?.before_after !== undefined) qs.set('before_after', String(params.before_after));
+    if (params?.q) qs.set('q', params.q);
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return request<import('./types').GalleryItem[]>(`/community/gallery${suffix}`);
+  },
+  createGalleryItem: (data: Record<string, unknown>) =>
+    request<import('./types').GalleryItem>('/community/gallery', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
+  listReviews: (params?: { target_type?: string; testimonials_only?: boolean }) => {
+    const qs = new URLSearchParams();
+    if (params?.target_type && params.target_type !== 'all') qs.set('target_type', params.target_type);
+    if (params?.testimonials_only) qs.set('testimonials_only', 'true');
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return request<import('./types').CustomerReviewItem[]>(`/community/reviews${suffix}`);
+  },
+  createReview: (data: Record<string, unknown>) =>
+    request<import('./types').CustomerReviewItem>('/community/reviews', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
+  reportReview: (reviewId: string, reason: string) =>
+    request<import('./types').CustomerReviewItem>(`/community/reviews/${reviewId}/report`, {
+      method: 'POST',
+      body: JSON.stringify({ reason }),
+    }),
+  listSuccessStories: (eventType?: string) =>
+    request<import('./types').SuccessStoryItem[]>(
+      eventType && eventType !== 'all'
+        ? `/community/stories?event_type=${encodeURIComponent(eventType)}`
+        : '/community/stories'
+    ),
+  createSuccessStory: (data: Record<string, unknown>) =>
+    request<import('./types').SuccessStoryItem>('/community/stories', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
+  listSupportRequests: () =>
+    request<import('./types').SupportRequestItem[]>('/community/support'),
+  createSupportRequest: (data: Record<string, unknown>) =>
+    request<import('./types').SupportRequestItem>('/community/support', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
+  moderateGallery: (id: string, status: string) =>
+    request<import('./types').GalleryItem>(`/community/moderation/gallery/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ status }),
+    }),
+  moderateReview: (id: string, data: { status: string; clear_reports?: boolean }) =>
+    request<import('./types').CustomerReviewItem>(`/community/moderation/reviews/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(data),
+    }),
+  moderateStory: (id: string, status: string) =>
+    request<import('./types').SuccessStoryItem>(`/community/moderation/stories/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ status }),
+    }),
+  moderateSupport: (id: string, data: { status: string; admin_notes?: string }) =>
+    request<import('./types').SupportRequestItem>(`/community/moderation/support/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(data),
+    }),
 };
 
 export default api;
