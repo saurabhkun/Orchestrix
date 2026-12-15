@@ -4,28 +4,39 @@ import EventPlannerFlow from './EventPlannerFlow';
 interface Props {
   isOpen: boolean;
   onClose: () => void;
-  onCreated?: (newEvent: any) => void;
+  onCreated?: (newEvent: unknown) => void;
 }
 
 export default function CreateEventModal({ isOpen, onClose, onCreated }: Props) {
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4 overflow-y-auto">
-      <div className="bg-white rounded-3xl max-w-3xl w-full p-6 sm:p-8 shadow-2xl border border-gray-100 my-8 max-h-[90vh] flex flex-col">
-        <div className="flex items-center justify-between pb-4 border-b border-gray-100 shrink-0">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="create-event-modal-title"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#1F1A17]/60 p-4 overflow-y-auto"
+    >
+      <div className="bg-[#FBF5E9] max-w-3xl w-full p-5 sm:p-7 shadow-[6px_6px_0_0_#1F1A17] border-2 border-[#1F1A17] my-8 max-h-[90vh] flex flex-col gap-4">
+        <div className="flex items-start justify-between gap-4 pb-4 border-b-2 border-[#1F1A17] shrink-0">
           <div>
-            <h2 className="text-xl font-black text-[#17252B] tracking-tight">Create New Event</h2>
-            <p className="text-xs text-gray-500 mt-0.5">
-              Choose your preferred workflow: build manually from scratch or orchestrate with our three AI agents.
+            <h2
+              id="create-event-modal-title"
+              className="font-pixel text-[24px] font-bold text-[#1F1A17] leading-none"
+            >
+              Create event
+            </h2>
+            <p className="font-retro-body text-xs text-[#4D433C] mt-1.5">
+              Start manually with an empty baseline or generate a three-agent draft for review.
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="w-8 h-8 rounded-xl flex items-center justify-center text-gray-400 hover:text-gray-700 hover:bg-gray-100 transition-colors cursor-pointer"
+            aria-label="Close create event dialog"
+            className="w-9 h-9 border-2 border-[#1F1A17] bg-[#F3E9D7] text-[#1F1A17] hover:bg-[#FF6B35] flex items-center justify-center cursor-pointer shrink-0"
           >
-            <X size={18} />
+            <X size={16} aria-hidden="true" />
           </button>
         </div>
 

@@ -1,56 +1,52 @@
-import {
-  Brain,
-  Wrench,
-  ShieldAlert,
-  AlertTriangle,
-  CheckCircle2,
-  Lightbulb,
-  Info,
-  RefreshCw,
-} from 'lucide-react';
+import { useState } from 'react';
+import { ChevronDown, ChevronRight } from 'lucide-react';
 import type { AgentWorkflow, RiskItem } from '../api/types';
+import { Badge } from '@/components/ui/8bit/badge';
+import { Card } from '@/components/ui/8bit/card';
 
 interface AgentWorkflowPanelProps {
   workflow: AgentWorkflow | null | undefined;
-  validation?: Record<string, any> | null;
+  validation?: Record<string, unknown> | null;
   isAiGenerated?: boolean;
   estimatedNotice?: string;
   compact?: boolean;
 }
 
-function getAgentMeta(agentName: string) {
-  const lower = agentName.toLowerCase();
-  if (lower.includes('mastermind')) {
-    return {
-      icon: Brain,
-      accent: 'bg-[#E8F5F1] text-[#164B3D] border-[#CCE4DA]',
-      subtitle: 'Planning the event',
-    };
-  }
-  if (lower.includes('workhorse')) {
-    return {
-      icon: Wrench,
-      accent: 'bg-[#EEF3F7] text-[#17252B] border-[#D6E0E8]',
-      subtitle: 'Building the execution plan',
-    };
-  }
-  return {
-    icon: ShieldAlert,
-    accent: 'bg-amber-50 text-amber-800 border-amber-200',
-    subtitle: 'Reviewing risks',
-  };
+const SEVERITY_ORDER: Record<string, number> = {
+  critical: 0,
+  high: 1,
+  medium: 2,
+  low: 3,
+};
+
+function normalizeSeverity(raw: string): 'critical' | 'high' | 'medium' | 'low' {
+  const s = (raw || '').toLowerCase();
+  if (s === 'critical') return 'critical';
+  if (s === 'high') return 'high';
+  if (s === 'medium') return 'medium';
+  return 'low';
 }
 
-function severityBadgeClass(severity: string) {
-  switch ((severity || '').toLowerCase()) {
-    case 'critical':
-      return 'bg-rose-100 text-rose-800 border-rose-200';
-    case 'high':
-      return 'bg-orange-100 text-orange-800 border-orange-200';
-    case 'medium':
-      return 'bg-amber-100 text-amber-800 border-amber-200';
+function severityVariant(severity: string): 'destructive' | 'default' | 'outline' {
+  const s = normalizeSeverity(severity);
+  if (s === 'critical' || s === 'high') return 'destructive';
+  if (s === 'medium') return 'default';
+  return 'outline';
+}
+
+function traceStatusVariant(status: string): 'destructive' | 'default' | 'secondary' | 'success' | 'outline' {
+  switch ((status || '').toLowerCase()) {
+    case 'flagged':
+      return 'destructive';
+    case 'revised':
+      return 'default';
+    case 'fallback':
+      return 'secondary';
+    case 'completed':
+    case 'approved':
+      return 'success';
     default:
-      return 'bg-gray-100 text-gray-700 border-gray-200';
+      return 'outline';
   }
 }
 
@@ -61,244 +57,279 @@ export default function AgentWorkflowPanel({
   estimatedNotice,
   compact = false,
 }: AgentWorkflowPanelProps) {
+  const [traceExpanded, setTraceExpanded] = useState(!compact);
+  const [notesExpanded, setNotesExpanded] = useState(false);
+
   if (!workflow) {
     return null;
   }
 
   const trace = workflow.agent_trace || [];
-  const risks: RiskItem[] = workflow.unresolved_risks || workflow.final_review?.risks || [];
-  const recommendations = workflow.recommendations || workflow.final_review?.recommendations || [];
+  const usedFallback =
+    !isAiGenerated || trace.some((step) => (step.status || '').toLowerCase() === 'fallback');
+
+  // Deduplicate and sort risks highest severity first
+  const rawRisks: RiskItem[] = [
+    ...(workflow.unresolved_risks || []),
+    ...(workflow.final_review?.risks || []),
+  ];
+  const uniqueRiskMap = new Map<string, RiskItem>();
+  for (const risk of rawRisks) {
+    const key = `${risk.title || ''}|${risk.description || ''}`.trim().toLowerCase();
+    if (!key || key === '|') continue;
+    const prev = uniqueRiskMap.get(key);
+    if (!prev || SEVERITY_ORDER[normalizeSeverity(risk.severity)] < SEVERITY_ORDER[normalizeSeverity(prev.severity)]) {
+      uniqueRiskMap.set(key, risk);
+    }
+  }
+  const sortedRisks = Array.from(uniqueRiskMap.values()).sort(
+    (a, b) => SEVERITY_ORDER[normalizeSeverity(a.severity)] - SEVERITY_ORDER[normalizeSeverity(b.severity)]
+  );
+
+  const recommendations =
+    workflow.recommendations || workflow.final_review?.recommendations || [];
   const missedRequirements = workflow.strategy?.missed_requirements || [];
   const isFeasible = validation?.is_feasible !== false;
-  const verdict = workflow.final_review?.verdict || (isFeasible ? 'approved' : 'critical_risks');
+  const overallStatus = String(
+    validation?.overall_status || (isFeasible ? 'feasible' : 'infeasible')
+  );
+  const verdict =
+    workflow.final_review?.verdict || (isFeasible ? 'approved' : 'critical_risks');
+  const verdictLabel = verdict.replace(/_/g, ' ');
+  const assessment = workflow.final_review?.overall_assessment;
 
   return (
-    <div className="space-y-4">
-      {/* Three-Agent Collaboration Summary Header */}
-      <div className="bg-white rounded-2xl border border-[#E2E6DC] p-4 space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h4 className="text-xs font-bold uppercase tracking-wider text-[#17252B]">
-              Three-Agent Collaboration Workflow
-            </h4>
-            <p className="text-[11px] text-[#66717A] mt-0.5">
-              {isAiGenerated
-                ? 'Executed live via Groq LLM across Mastermind, Workhorse & Devil’s Advocate'
-                : 'Executed via deterministic 3-stage fallback (Groq unavailable or unconfigured)'}
-              {typeof workflow.revision_rounds === 'number' && (
-                <> · {workflow.revision_rounds} revision round(s)</>
-              )}
-            </p>
+    <div className="space-y-5">
+      {/* 1. Verdict & Highest-Severity Risks */}
+      <Card className="p-5 space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3 pb-3 border-b-2 border-[#1F1A17]">
+          <div className="space-y-1 min-w-0">
+            <h2 className="font-pixel text-[22px] font-bold text-[#1F1A17] leading-tight">
+              Verdict and risks
+            </h2>
+            {assessment && (
+              <p className="font-retro-body text-sm text-[#4D433C] leading-relaxed">
+                {assessment}
+              </p>
+            )}
           </div>
 
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span
-              className={`inline-flex items-center gap-1 text-[10px] font-bold uppercase px-2.5 py-0.5 rounded-full border ${
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <Badge
+              variant={
                 verdict === 'approved'
-                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                  ? 'success'
                   : verdict === 'needs_revision'
-                  ? 'bg-amber-50 text-amber-800 border-amber-200'
-                  : 'bg-rose-50 text-rose-700 border-rose-200'
-              }`}
+                  ? 'default'
+                  : 'destructive'
+              }
+              font="mono"
             >
-              {verdict === 'approved' ? <CheckCircle2 size={11} /> : <AlertTriangle size={11} />}
-              Reviewer: {verdict.replace('_', ' ')}
-            </span>
-
-            <span
-              className={`inline-flex items-center gap-1 text-[10px] font-bold uppercase px-2.5 py-0.5 rounded-full border ${
-                isFeasible
-                  ? 'bg-[#E5EFE8] text-[#164B3D] border-[#CCE4DA]'
-                  : 'bg-rose-50 text-rose-800 border-rose-200'
-              }`}
-            >
-              Verified Constraints: {String(validation?.overall_status || (isFeasible ? 'feasible' : 'infeasible'))}
-            </span>
+              Review: {verdictLabel}
+            </Badge>
+            <Badge variant={isFeasible ? 'success' : 'destructive'} font="mono">
+              Constraints: {overallStatus}
+            </Badge>
+            {typeof workflow.revision_rounds === 'number' && (
+              <Badge variant="outline" font="mono">
+                {workflow.revision_rounds} revision round{workflow.revision_rounds === 1 ? '' : 's'}
+              </Badge>
+            )}
           </div>
         </div>
 
-        {/* 3 Agent Role Overview Cards */}
-        {!compact && (
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-            {[
-              { name: 'Mastermind', role: 'Event Strategist', desc: 'Planning the event & spotting gaps' },
-              { name: 'Workhorse', role: 'Execution Planner', desc: 'Building schedule, budget & dependencies' },
-              { name: "Devil's Advocate", role: 'Critical Reviewer', desc: 'Auditing risks & forcing revisions' },
-            ].map((card) => {
-              const meta = getAgentMeta(card.name);
-              const Icon = meta.icon;
-              return (
-                <div
-                  key={card.name}
-                  className="rounded-xl border border-[#E2E6DC] bg-[#FAF9F5] p-3 flex items-start gap-2.5"
-                >
-                  <div className={`w-8 h-8 rounded-lg border flex items-center justify-center shrink-0 ${meta.accent}`}>
-                    <Icon size={15} />
-                  </div>
-                  <div className="min-w-0">
-                    <div className="text-xs font-bold text-[#17252B]">{card.name}</div>
-                    <div className="text-[10px] font-semibold text-[#164B3D]">{card.role}</div>
-                    <div className="text-[11px] text-[#66717A] mt-0.5">{card.desc}</div>
-                  </div>
-                </div>
-              );
-            })}
+        {/* Deterministic fallback disclosure */}
+        {usedFallback && (
+          <div
+            role="status"
+            className="bg-[#EADEC9] px-3.5 py-2.5 text-xs font-retro-body text-[#1F1A17]"
+          >
+            <span className="font-retro-mono font-bold uppercase mr-2">Deterministic fallback:</span>
+            Live model synthesis was unavailable, so rule-based templates and deterministic constraint checks produced this draft.
           </div>
         )}
 
-        {/* Actual Execution Trace */}
-        {trace.length > 0 && (
-          <div className="space-y-2 pt-1">
-            {trace.map((step, idx) => {
-              const meta = getAgentMeta(step.agent);
-              const Icon = meta.icon;
-              return (
-                <div
+        {/* Sorted Risks */}
+        {sortedRisks.length === 0 ? (
+          <p className="font-retro-body text-sm text-[#1F1A17] py-1">
+            No unresolved risks flagged after the final review.
+          </p>
+        ) : (
+          <ul className="divide-y divide-[#1F1A17]/20">
+            {sortedRisks.map((risk, idx) => (
+              <li key={`${risk.title}-${idx}`} className="py-3 first:pt-0 last:pb-0 space-y-1">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <p className="font-retro-body text-sm font-bold text-[#1F1A17]">
+                    {risk.title}
+                  </p>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    {risk.category && (
+                      <Badge variant="outline" font="mono">
+                        {risk.category}
+                      </Badge>
+                    )}
+                    <Badge variant={severityVariant(risk.severity)} font="mono">
+                      {normalizeSeverity(risk.severity)}
+                    </Badge>
+                  </div>
+                </div>
+                {risk.description && (
+                  <p className="font-retro-body text-xs text-[#4D433C] leading-relaxed">
+                    {risk.description}
+                  </p>
+                )}
+                {risk.mitigation && (
+                  <p className="font-retro-body text-xs text-[#1F1A17]">
+                    <span className="font-bold">Action:</span> {risk.mitigation}
+                  </p>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+
+        {/* Estimates are unverified notice */}
+        <div className="border-t-2 border-[#1F1A17]/20 pt-3 text-xs font-retro-body text-[#4D433C]">
+          <span className="font-retro-mono font-bold uppercase text-[#1F1A17] mr-1.5">
+            Estimates notice:
+          </span>
+          {estimatedNotice ||
+            'Budget estimates, vendor suggestions and prices are unverified. Deterministic checks validate only your numbers, mandatory expenses and task dependencies.'}
+        </div>
+      </Card>
+
+      {/* 2. Agent Handoff Trace (sequential chain, not three identical cards) */}
+      {trace.length > 0 && (
+        <Card className="p-5 space-y-4">
+          <div className="flex items-center justify-between gap-3 pb-3 border-b-2 border-[#1F1A17]">
+            <div>
+              <h3 className="font-pixel text-[20px] font-bold text-[#1F1A17] leading-none">
+                Agent handoff trace
+              </h3>
+              <p className="font-retro-mono text-xs text-[#4D433C] mt-1">
+                Mastermind frames strategy, Workhorse builds schedules and budgets, Devil&apos;s Advocate reviews risks ({trace.length} recorded step{trace.length === 1 ? '' : 's'})
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setTraceExpanded((prev) => !prev)}
+              className="font-retro-mono text-xs font-bold text-[#1F1A17] underline underline-offset-4 hover:text-[#D93A2B] inline-flex items-center gap-1 cursor-pointer shrink-0"
+              aria-expanded={traceExpanded}
+            >
+              {traceExpanded ? <ChevronDown size={14} aria-hidden="true" /> : <ChevronRight size={14} aria-hidden="true" />}
+              <span>{traceExpanded ? 'Collapse trace' : 'Show trace'}</span>
+            </button>
+          </div>
+
+          {traceExpanded && (
+            <ol className="divide-y divide-[#1F1A17]/20">
+              {trace.map((step, idx) => (
+                <li
                   key={`${step.agent}-${step.round}-${idx}`}
-                  className="rounded-xl border border-[#E2E6DC] bg-[#FAF9F5]/70 p-3 space-y-2"
+                  className="py-3.5 first:pt-0 last:pb-0 space-y-2"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                      <span className={`w-6 h-6 rounded-lg border flex items-center justify-center ${meta.accent}`}>
-                        <Icon size={13} />
+                    <div className="flex flex-wrap items-baseline gap-2 min-w-0">
+                      <span className="font-retro-mono text-xs font-bold text-[#4D433C]">
+                        Step {idx + 1}
                       </span>
-                      <span className="text-xs font-bold text-[#17252B]">
+                      <span className="font-retro-body text-sm font-bold text-[#1F1A17]">
                         {step.agent}
                       </span>
-                      <span className="text-[11px] text-[#66717A]">
-                        ({step.role} · Round {step.round})
+                      <span className="font-retro-mono text-xs text-[#4D433C]">
+                        {step.role}, round {step.round}
                       </span>
                     </div>
 
-                    <span
-                      className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded-full inline-flex items-center gap-1 ${
-                        step.status === 'flagged'
-                          ? 'bg-rose-100 text-rose-700'
-                          : step.status === 'revised'
-                          ? 'bg-amber-100 text-amber-800'
-                          : step.status === 'fallback'
-                          ? 'bg-gray-200 text-gray-700'
-                          : 'bg-emerald-100 text-emerald-800'
-                      }`}
-                    >
-                      {step.status === 'revised' && <RefreshCw size={10} />}
+                    <Badge variant={traceStatusVariant(step.status)} font="mono">
                       {step.status}
-                    </span>
+                    </Badge>
                   </div>
 
-                  <p className="text-xs text-[#17252B] leading-relaxed">{step.summary}</p>
+                  <p className="font-retro-body text-sm text-[#1F1A17] leading-relaxed">
+                    {step.summary}
+                  </p>
 
                   {step.findings && step.findings.length > 0 && (
-                    <div className="text-[11px] text-[#66717A]">
-                      <span className="font-semibold text-[#17252B]">Findings: </span>
-                      {step.findings.slice(0, 4).join(' • ')}
+                    <div className="text-xs font-retro-body text-[#4D433C]">
+                      <span className="font-bold text-[#1F1A17]">Output passed forward: </span>
+                      {step.findings.join('; ')}
                     </div>
                   )}
 
                   {step.feedback && step.feedback.length > 0 && (
-                    <div className="text-[11px] text-rose-800 bg-rose-50/70 border border-rose-100 rounded-lg px-2.5 py-1.5">
-                      <span className="font-bold">Review Feedback: </span>
-                      {step.feedback.join(' • ')}
+                    <div className="bg-[#FDE6E2] px-3 py-2 text-xs font-retro-body text-[#1F1A17]">
+                      <span className="font-bold text-[#D93A2B]">Review feedback: </span>
+                      {step.feedback.join('; ')}
                     </div>
                   )}
 
                   {step.changes_made && step.changes_made.length > 0 && (
-                    <div className="text-[11px] text-[#164B3D] bg-[#E5EFE8]/70 border border-[#CCE4DA] rounded-lg px-2.5 py-1.5">
-                      <span className="font-bold">Changes Made After Review: </span>
-                      {step.changes_made.join(' • ')}
+                    <div className="bg-[#EADEC9] px-3 py-2 text-xs font-retro-body text-[#1F1A17]">
+                      <span className="font-bold">Revision applied: </span>
+                      {step.changes_made.join('; ')}
                     </div>
                   )}
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </div>
-
-      {/* Critical Risks & Recommendations */}
-      {(risks.length > 0 || recommendations.length > 0 || missedRequirements.length > 0) && (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {/* Critical Risks */}
-          <div className="bg-white rounded-2xl border border-[#E2E6DC] p-4 space-y-2.5">
-            <div className="flex items-center justify-between">
-              <h4 className="text-xs font-bold uppercase tracking-wider text-[#17252B] flex items-center gap-1.5">
-                <AlertTriangle size={14} className="text-amber-600" />
-                <span>Critical & Unresolved Risks ({risks.length})</span>
-              </h4>
-            </div>
-            {risks.length === 0 ? (
-              <p className="text-xs text-[#66717A] py-2">No unresolved risks flagged.</p>
-            ) : (
-              <div className="space-y-2 max-h-60 overflow-y-auto pr-1">
-                {risks.map((risk, idx) => (
-                  <div key={idx} className="rounded-xl border border-[#E2E6DC] bg-[#FAF9F5] p-2.5 space-y-1">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-bold text-[#17252B]">{risk.title}</span>
-                      <span
-                        className={`text-[9px] font-bold uppercase px-1.5 py-0.5 rounded-full border shrink-0 ${severityBadgeClass(
-                          risk.severity,
-                        )}`}
-                      >
-                        {risk.severity}
-                      </span>
-                    </div>
-                    <p className="text-[11px] text-[#66717A] leading-snug">{risk.description}</p>
-                    {risk.mitigation && (
-                      <p className="text-[11px] text-[#164B3D] font-medium">
-                        Mitigation: {risk.mitigation}
-                      </p>
-                    )}
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-
-          {/* Recommendations & Missed Requirements */}
-          <div className="bg-white rounded-2xl border border-[#E2E6DC] p-4 space-y-3">
-            {recommendations.length > 0 && (
-              <div className="space-y-1.5">
-                <h4 className="text-xs font-bold uppercase tracking-wider text-[#17252B] flex items-center gap-1.5">
-                  <Lightbulb size={14} className="text-[#164B3D]" />
-                  <span>Agent Recommendations</span>
-                </h4>
-                <ul className="space-y-1 text-xs text-[#66717A] list-disc list-inside">
-                  {recommendations.map((rec, idx) => (
-                    <li key={idx} className="leading-snug">
-                      {rec}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
-
-            {missedRequirements.length > 0 && (
-              <div className="space-y-1.5 pt-2 border-t border-[#E2E6DC]">
-                <h4 className="text-[11px] font-bold uppercase tracking-wider text-[#164B3D]">
-                  Mastermind: Overlooked Requirements
-                </h4>
-                <ul className="space-y-1 text-[11px] text-[#66717A] list-disc list-inside">
-                  {missedRequirements.map((item, idx) => (
-                    <li key={idx} className="leading-snug">
-                      {item}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
-          </div>
-        </div>
+                </li>
+              ))}
+            </ol>
+          )}
+        </Card>
       )}
 
-      {/* Estimate vs Verified Information Notice */}
-      <div className="rounded-xl border border-[#CCE4DA] bg-[#E5EFE8]/60 px-3.5 py-2.5 flex items-start gap-2 text-[11px] text-[#164B3D]">
-        <Info size={14} className="shrink-0 mt-0.5" />
-        <span>
-          <strong>Estimated vs. Verified:</strong>{' '}
-          {estimatedNotice ||
-            'Budget allocations and vendor suggestions are illustrative estimates; vendor availability and confirmed prices are not verified. Deterministic budget and schedule checks are verified by backend validation.'}
-        </span>
-      </div>
+      {/* 3. Collapsible Recommendations & Overlooked Requirements */}
+      {(recommendations.length > 0 || missedRequirements.length > 0) && (
+        <Card className="p-5 space-y-3">
+          <div className="flex items-center justify-between gap-3">
+            <h3 className="font-pixel text-[20px] font-bold text-[#1F1A17] leading-none">
+              Recommendations and overlooked items ({recommendations.length + missedRequirements.length})
+            </h3>
+            <button
+              type="button"
+              onClick={() => setNotesExpanded((prev) => !prev)}
+              className="font-retro-mono text-xs font-bold text-[#1F1A17] underline underline-offset-4 hover:text-[#D93A2B] inline-flex items-center gap-1 cursor-pointer shrink-0"
+              aria-expanded={notesExpanded}
+            >
+              {notesExpanded ? <ChevronDown size={14} aria-hidden="true" /> : <ChevronRight size={14} aria-hidden="true" />}
+              <span>{notesExpanded ? 'Hide detail' : 'Show detail'}</span>
+            </button>
+          </div>
+
+          {notesExpanded && (
+            <div className="pt-3 border-t-2 border-[#1F1A17]/20 grid grid-cols-1 md:grid-cols-2 gap-5">
+              {recommendations.length > 0 && (
+                <div className="space-y-2">
+                  <p className="font-retro-mono text-xs font-bold uppercase text-[#1F1A17]">
+                    Recommendations
+                  </p>
+                  <ul className="space-y-1.5 list-disc list-inside text-xs font-retro-body text-[#4D433C]">
+                    {recommendations.map((rec, idx) => (
+                      <li key={idx} className="leading-relaxed">
+                        {rec}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
+              {missedRequirements.length > 0 && (
+                <div className="space-y-2">
+                  <p className="font-retro-mono text-xs font-bold uppercase text-[#1F1A17]">
+                    Mastermind overlooked items
+                  </p>
+                  <ul className="space-y-1.5 list-disc list-inside text-xs font-retro-body text-[#4D433C]">
+                    {missedRequirements.map((item, idx) => (
+                      <li key={idx} className="leading-relaxed">
+                        {item}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </div>
+          )}
+        </Card>
+      )}
     </div>
   );
 }

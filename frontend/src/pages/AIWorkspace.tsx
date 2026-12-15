@@ -1,672 +1,956 @@
-import { useState, useEffect } from 'react';
-import { useSearchParams } from 'react-router-dom';
-import {
-  Sparkles, CheckCircle2, AlertTriangle, XCircle, ArrowRight,
-  History, Check, X, Send, Layers
-} from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useApp } from '../context/AppContext';
 import api from '../api/client';
 import type { EventPlanDetails, TaskItem } from '../api/types';
 import AgentWorkflowPanel from '../components/AgentWorkflowPanel';
-import { formatINR, formatDate } from '../utils/format';
+import { Badge } from '@/components/ui/8bit/badge';
+import { Button } from '@/components/ui/8bit/button';
+import { Card } from '@/components/ui/8bit/card';
+import { Textarea } from '@/components/ui/8bit/input';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/8bit/table';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/8bit/tabs';
+import { PageHeader } from '@/components/app/PageHeader';
+import { EmptyState, ErrorState, LoadingState } from '@/components/app/StateNotice';
+import { useToast } from '@/components/app/ToastContext';
+import { APP_CONTAINER_CLASS } from '../data/landingContent';
+import { formatDate, formatINR } from '../utils/format';
+
+type WorkspaceTab = 'replan' | 'agents' | 'history';
+
+const REQUEST_TIMEOUT_MS = 45000;
+const SLOW_BACKEND_MS = 8000;
+
+function withTimeout<T>(promise: Promise<T>, timeoutMs: number, signal: { cancelled: boolean }): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = window.setTimeout(() => {
+      signal.cancelled = true;
+      reject(new Error('Request timed out after 45 seconds. Please retry when the server is ready.'));
+    }, timeoutMs);
+
+    promise.then(
+      (value) => {
+        window.clearTimeout(timer);
+        if (!signal.cancelled) {
+          resolve(value);
+        }
+      },
+      (err) => {
+        window.clearTimeout(timer);
+        if (!signal.cancelled) {
+          reject(err);
+        }
+      }
+    );
+  });
+}
 
 export default function AIWorkspace() {
   const { activeEvent, activeEventId, refreshActiveEvent, refreshEvents } = useApp();
-  const [searchParams] = useSearchParams();
+  const { showToast } = useToast();
+  const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
+
+  const tabParam = searchParams.get('tab');
+  const activeTab: WorkspaceTab =
+    tabParam === 'agents' ? 'agents' : tabParam === 'history' ? 'history' : 'replan';
+
+  const setTab = (nextTab: WorkspaceTab) => {
+    setSearchParams({ tab: nextTab });
+  };
 
   const [prompt, setPrompt] = useState('');
-  const [loading, setLoading] = useState(false);
+  const [promptError, setPromptError] = useState<string | null>(null);
   const [preview, setPreview] = useState<any | null>(null);
   const [history, setHistory] = useState<any[]>([]);
   const [planDetails, setPlanDetails] = useState<EventPlanDetails | null>(null);
   const [budgetSummary, setBudgetSummary] = useState<any>(null);
   const [tasks, setTasks] = useState<TaskItem[]>([]);
-  const initialTab = searchParams.get('tab') === 'agents' ? 'agents' : 'replan';
-  const [activeTab, setActiveTab] = useState<'replan' | 'agents' | 'history'>(initialTab);
-  const tabParam = searchParams.get('tab');
 
-  useEffect(() => {
-    if (tabParam === 'agents') {
-      setActiveTab('agents');
-    } else if (tabParam === 'history') {
-      setActiveTab('history');
-    } else if (tabParam === 'replan') {
-      setActiveTab('replan');
-    }
-  }, [tabParam]);
+  const [initialLoading, setInitialLoading] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+
+  const [working, setWorking] = useState(false);
+  const [workingLabel, setWorkingLabel] = useState('Working...');
+  const [slowBackend, setSlowBackend] = useState(false);
   const [actionSuccess, setActionSuccess] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [lastAction, setLastAction] = useState<'preview' | 'accept' | null>(null);
 
-  // Load history + plan details
-  const loadHistory = async () => {
+  // Collapsible details
+  const [showCompareTable, setShowCompareTable] = useState(true);
+  const [showBudgetList, setShowBudgetList] = useState(true);
+  const [showTaskList, setShowTaskList] = useState(true);
+
+  const submittingRef = useRef(false);
+  const activeSignalRef = useRef<{ cancelled: boolean } | null>(null);
+
+  const loadWorkspaceData = useCallback(async () => {
     if (!activeEventId) return;
+    setInitialLoading(true);
+    setLoadError(null);
     try {
       const [hist, details, budget, taskList] = await Promise.all([
-        api.getPlanHistory(activeEventId).catch(() => []),
+        api.getPlanHistory(activeEventId),
         api.getPlanDetails(activeEventId).catch(() => null),
         api.getBudget(activeEventId).catch(() => null),
         api.listTasks(activeEventId).catch(() => []),
       ]);
-      setHistory(hist);
+      setHistory(Array.isArray(hist) ? hist : []);
       setPlanDetails(details);
       setBudgetSummary(budget);
-      setTasks(taskList);
-    } catch (e) {
-      console.error(e);
+      setTasks(Array.isArray(taskList) ? taskList : []);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Failed to load workspace data.';
+      setLoadError(msg);
+    } finally {
+      setInitialLoading(false);
     }
-  };
-
-  useEffect(() => {
-    loadHistory();
   }, [activeEventId]);
 
-  const handleGeneratePreview = async (customPrompt?: string) => {
-    if (!activeEventId) return;
-    const textToSubmit = customPrompt || prompt;
-    if (!textToSubmit.trim()) return;
+  useEffect(() => {
+    setPreview(null);
+    setActionError(null);
+    setActionSuccess(null);
+    loadWorkspaceData();
+  }, [loadWorkspaceData]);
 
+  useEffect(() => {
+    if (!working) {
+      setSlowBackend(false);
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setSlowBackend(true);
+    }, SLOW_BACKEND_MS);
+    return () => window.clearTimeout(timer);
+  }, [working]);
+
+  const handleCancelInFlight = () => {
+    if (activeSignalRef.current) {
+      activeSignalRef.current.cancelled = true;
+    }
+    submittingRef.current = false;
+    setWorking(false);
+    setSlowBackend(false);
+    setActionError('Request cancelled. Your instruction was kept so you can retry.');
+  };
+
+  const runGeneratePreview = async (overridePrompt?: string) => {
+    if (!activeEventId || submittingRef.current) return;
+    const text = (overridePrompt ?? prompt).trim();
+    if (!text) {
+      setPromptError('Describe the budget, guest count or date change you want to preview.');
+      return;
+    }
+
+    setPromptError(null);
     setActionSuccess(null);
     setActionError(null);
-    setLoading(true);
+    setLastAction('preview');
+    setWorkingLabel('Calculating replan preview...');
+    setWorking(true);
+    submittingRef.current = true;
+    const signal = { cancelled: false };
+    activeSignalRef.current = signal;
 
     try {
-      const result = await api.previewReplan(activeEventId, {
-        change_description: textToSubmit.trim(),
-      });
+      const result = await withTimeout(
+        api.previewReplan(activeEventId, { change_description: text }),
+        REQUEST_TIMEOUT_MS,
+        signal
+      );
       setPreview(result);
-    } catch (err: any) {
-      setActionError(err.message || 'Failed to preview replan');
+      setShowCompareTable(true);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Failed to calculate replan preview.';
+      setActionError(msg);
+      showToast(msg, 'error');
     } finally {
-      setLoading(false);
+      submittingRef.current = false;
+      activeSignalRef.current = null;
+      setWorking(false);
     }
   };
 
-  const handleAcceptReplan = async () => {
-    if (!activeEventId || !preview?.preview_token || !preview.is_feasible) return;
-    setLoading(true);
+  const runAcceptReplan = async () => {
+    if (!activeEventId || !preview?.preview_token || !preview.is_feasible || submittingRef.current) {
+      return;
+    }
+
     setActionSuccess(null);
     setActionError(null);
+    setLastAction('accept');
+    setWorkingLabel('Saving accepted plan revision...');
+    setWorking(true);
+    submittingRef.current = true;
+    const signal = { cancelled: false };
+    activeSignalRef.current = signal;
 
     try {
-      const result = await api.acceptReplan(activeEventId, {
-        preview_token: preview.preview_token,
-        notes: 'Accepted via AI Workspace',
-      });
-      setActionSuccess(`Plan version ${result.version_number} saved and applied successfully.`);
+      const result = await withTimeout(
+        api.acceptReplan(activeEventId, {
+          preview_token: preview.preview_token,
+          notes: 'Accepted via AI Workspace',
+        }),
+        REQUEST_TIMEOUT_MS,
+        signal
+      );
+      const savedMsg = `Plan version ${result.version_number} saved.`;
+      setActionSuccess(savedMsg);
+      showToast(savedMsg, 'success');
       setPreview(null);
       setPrompt('');
-      await loadHistory();
+      await loadWorkspaceData();
       await refreshActiveEvent();
       await refreshEvents();
-    } catch (err: any) {
-      setActionError(err.message || 'Failed to accept replan');
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Failed to save accepted revision.';
+      setActionError(msg);
+      showToast(msg, 'error');
     } finally {
-      setLoading(false);
+      submittingRef.current = false;
+      activeSignalRef.current = null;
+      setWorking(false);
     }
   };
 
   const handleRejectReplan = () => {
     setPreview(null);
-    setActionSuccess('Proposed changes rejected. Original plan preserved unchanged.');
+    setActionError(null);
+    setActionSuccess('Preview discarded. No event, budget or task data was modified.');
   };
 
-  const financialBlocked = Boolean(
-    preview?.financial_feasibility && !preview.financial_feasibility.is_feasible,
-  );
-  const acceptanceBlocked = !preview?.is_feasible;
+  const handleRetryAction = () => {
+    if (lastAction === 'accept') {
+      runAcceptReplan();
+    } else {
+      runGeneratePreview();
+    }
+  };
 
   if (!activeEvent) {
     return (
-      <div className="p-8 max-w-5xl mx-auto text-center py-16">
-        <Sparkles size={36} className="mx-auto text-[#52B9A3] mb-2" />
-        <h3 className="text-lg font-bold text-[#17252B]">No event selected</h3>
-        <p className="text-xs text-gray-500 mt-1">Please select an event to use the AI Workspace.</p>
+      <div className={APP_CONTAINER_CLASS}>
+        <EmptyState
+          title="No active event selected"
+          description="Select an existing event or create a new plan to run replanning previews and inspect the three-agent handoff."
+          action={
+            <div className="flex flex-wrap items-center justify-center gap-3">
+              <Button type="button" onClick={() => navigate('/planner')}>
+                Create event
+              </Button>
+              <Button type="button" variant="outline" onClick={() => navigate('/events')}>
+                View events
+              </Button>
+            </div>
+          }
+        />
       </div>
     );
   }
 
-  // Pre-canned realistic example prompts for the user
+  const financialBlocked = Boolean(
+    preview?.financial_feasibility && !preview.financial_feasibility.is_feasible
+  );
+  const acceptanceBlocked = !preview?.is_feasible;
+
   const examplePrompts = [
     `Reduce budget from ${formatINR(activeEvent.total_budget)} to ${formatINR(Math.round(activeEvent.total_budget * 0.75))} and move the event 3 days earlier`,
-    `Increase guests to ${activeEvent.guest_count + 50} and expand catering budget`,
-    `Cut budget to ${formatINR(Math.round(activeEvent.total_budget * 0.4))} (will trigger Orchestrix AI shortfall alert)`,
+    `Increase guests to ${activeEvent.guest_count + 50} and adjust catering capacity`,
+    `Cut budget to ${formatINR(Math.round(activeEvent.total_budget * 0.4))}`,
   ];
 
+  // Build unified Before / After category rows for Replan comparison table
+  const originalCategories: Array<{
+    id?: string;
+    name: string;
+    allocated_amount: number;
+    is_mandatory?: boolean;
+  }> = preview?.original_plan?.categories || [];
+
+  const revisedCategories: Array<{
+    id?: string;
+    name: string;
+    original_amount?: number;
+    revised_amount: number;
+    is_mandatory?: boolean;
+  }> = preview?.revised_plan?.categories || [];
+
+  const categoryComparisonRows = revisedCategories.map((revCat) => {
+    const match = originalCategories.find(
+      (orig) => (revCat.id && orig.id === revCat.id) || orig.name === revCat.name
+    );
+    const beforeAmt = Number(revCat.original_amount ?? match?.allocated_amount ?? 0);
+    const afterAmt = Number(revCat.revised_amount ?? 0);
+    const delta = afterAmt - beforeAmt;
+    return {
+      id: revCat.id || revCat.name,
+      name: revCat.name,
+      isMandatory: Boolean(revCat.is_mandatory ?? match?.is_mandatory),
+      before: beforeAmt,
+      after: afterAmt,
+      delta,
+    };
+  });
+
+  const feasibilityStatus = String(
+    planDetails?.feasibility_status || activeEvent.feasibility_status || 'unknown'
+  );
+
   return (
-    <div className="p-8 max-w-7xl mx-auto space-y-6">
-      {/* Top Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2">
-            <h1 className="text-2xl font-black text-[#17252B] tracking-tight">AI Workspace</h1>
-            <span className="text-[11px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-[#E5EFE8] text-[#164B3D] border border-[#CCE4DA] flex items-center gap-1">
-              <Sparkles size={11} /> Orchestrix AI Hybrid
-            </span>
+    <div className={`${APP_CONTAINER_CLASS} space-y-6`}>
+      <PageHeader
+        title="AI Workspace"
+        subtitle={`Preview schedule and budget changes, review the three-agent handoff, or inspect version history for ${activeEvent.name}.`}
+      />
+
+      {loadError && <ErrorState message={loadError} onRetry={loadWorkspaceData} />}
+
+      <Tabs value={activeTab} onValueChange={(v) => setTab(v as WorkspaceTab)} className="space-y-6">
+        <TabsList className="w-fit max-w-full">
+          <TabsTrigger value="replan">Replan preview</TabsTrigger>
+          <TabsTrigger value="agents">Agent review</TabsTrigger>
+          <TabsTrigger value="history">Version history ({history.length})</TabsTrigger>
+        </TabsList>
+
+        {/* Feedback Banners */}
+        {actionSuccess && (
+          <div
+            role="status"
+            className="border-2 border-[#1F1A17] bg-[#A8D5A2] p-4 font-retro-body text-sm font-semibold text-[#1F1A17]"
+          >
+            {actionSuccess}
           </div>
-          <p className="text-xs font-semibold text-gray-500 mt-0.5">
-            Three Agents. One Flawless Event. — AI synthesis + deterministic constraint verification
-          </p>
-        </div>
+        )}
 
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setActiveTab('replan')}
-            className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
-              activeTab === 'replan'
-                ? 'bg-[#164B3D] text-white shadow-xs'
-                : 'bg-white border border-gray-200 text-gray-600 hover:bg-gray-50'
-            }`}
-          >
-            Replanning Studio
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('agents')}
-            className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer flex items-center gap-1.5 ${
-              activeTab === 'agents'
-                ? 'bg-[#164B3D] text-white shadow-xs'
-                : 'bg-white border border-gray-200 text-gray-600 hover:bg-gray-50'
-            }`}
-          >
-            <Layers size={13} />
-            <span>Agent Review &amp; Plan</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('history')}
-            className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer flex items-center gap-1.5 ${
-              activeTab === 'history'
-                ? 'bg-[#164B3D] text-white shadow-xs'
-                : 'bg-white border border-gray-200 text-gray-600 hover:bg-gray-50'
-            }`}
-          >
-            <History size={13} />
-            <span>Version History ({history.length})</span>
-          </button>
-        </div>
-      </div>
+        {actionError && (
+          <ErrorState message={actionError} onRetry={working ? undefined : handleRetryAction} />
+        )}
 
-      {actionSuccess && (
-        <div className="p-4 bg-emerald-50 border border-emerald-200 rounded-2xl flex items-center gap-3 text-emerald-800 text-xs font-semibold">
-          <CheckCircle2 size={18} className="shrink-0 text-emerald-600" />
-          <span>{actionSuccess}</span>
-        </div>
-      )}
-
-      {actionError && (
-        <div className="p-4 bg-rose-50 border border-rose-200 rounded-2xl flex items-center gap-3 text-rose-800 text-xs font-semibold">
-          <AlertTriangle size={18} className="shrink-0 text-rose-600" />
-          <span>{actionError}</span>
-        </div>
-      )}
-
-      {activeTab === 'replan' && (
-        <div className="space-y-6">
-          {/* Prompt Input Box */}
-          <div className="bg-white rounded-3xl border border-[#E3E8E2] p-6 shadow-xs space-y-4">
-            <div className="flex items-center justify-between">
+        {/* TAB 1: Replan Preview */}
+        <TabsContent value="replan" className="space-y-6">
+          <Card className="p-5 sm:p-6 space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2 pb-3 border-b-2 border-[#1F1A17]">
               <div>
-                <h3 className="text-sm font-bold text-[#17252B]">Natural-Language Replan Instruction</h3>
-                <p className="text-xs text-gray-500">
-                  State your desired revisions in natural English. Orchestrix AI validates constraints and previews changes before anything is saved.
+                <h2 className="font-pixel text-[22px] font-bold text-[#1F1A17] leading-none">
+                  Request a plan change
+                </h2>
+                <p className="font-retro-body text-xs text-[#4D433C] mt-1">
+                  Enter a budget, date or guest-count change. Nothing updates in your database until you review the preview and click Accept.
                 </p>
               </div>
-              <span className="text-[11px] font-bold text-gray-400 uppercase tracking-wider">
-                Event: {activeEvent.name}
-              </span>
+              <Badge variant="outline" font="mono" className="shrink-0 w-fit">
+                Active: {formatINR(activeEvent.total_budget)}
+              </Badge>
             </div>
 
-            <div className="relative">
-              <textarea
-                rows={3}
-                placeholder="e.g. Reduce my budget from ₹250,000 to ₹180,000 and move the event two days earlier..."
-                value={prompt}
-                onChange={(e) => setPrompt(e.target.value)}
-                className="w-full p-4 rounded-2xl border border-gray-200 text-xs focus:outline-none focus:border-[#52B9A3] focus:ring-1 focus:ring-[#52B9A3]/30 placeholder-gray-400"
-              />
-              <button
-                type="button"
-                onClick={() => handleGeneratePreview()}
-                disabled={loading || !prompt.trim()}
-                className="absolute right-3 bottom-3 px-4 py-2 bg-[#164B3D] hover:bg-[#103D32] disabled:opacity-40 text-white rounded-xl text-xs font-bold transition-colors flex items-center gap-1.5 shadow-xs cursor-pointer"
-              >
-                {loading ? (
-                  <>
-                    <div className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                    <span>Analyzing...</span>
-                  </>
-                ) : (
-                  <>
-                    <Send size={13} />
-                    <span>Calculate Replan</span>
-                  </>
-                )}
-              </button>
-            </div>
-
-            {/* Quick Suggestions / Test Shortcuts */}
-            <div>
-              <span className="text-[11px] font-bold uppercase tracking-wider text-gray-400 block mb-2">
-                Quick Test Scenarios:
-              </span>
-              <div className="flex flex-wrap gap-2">
-                {examplePrompts.map((ex, idx) => (
-                  <button
-                    key={idx}
-                    type="button"
-                    onClick={() => {
-                      setPrompt(ex);
-                      handleGeneratePreview(ex);
-                    }}
-                    className="text-left text-[11px] font-medium bg-gray-50 hover:bg-[#E5EFE8] hover:text-[#164B3D] border border-gray-100 rounded-xl px-3 py-1.5 text-gray-600 transition-colors cursor-pointer"
-                  >
-                    "{ex}"
-                  </button>
-                ))}
-              </div>
-            </div>
-          </div>
-
-          {/* Replan Preview Area (Before / After Comparison) */}
-          {preview && (
-            <div className="bg-white rounded-3xl border border-[#E3E8E2] p-6 shadow-sm space-y-6 animate-fadeIn">
-              {/* Feasibility Banner */}
-              <div className={`p-4 rounded-2xl border flex items-center justify-between gap-4 ${
-                preview.is_feasible
-                  ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
-                  : 'bg-rose-50 border-rose-200 text-rose-900'
-              }`}>
-                <div className="flex items-center gap-3">
-                  {preview.is_feasible ? (
-                    <CheckCircle2 size={24} className="text-emerald-600 shrink-0" />
-                  ) : (
-                    <XCircle size={24} className="text-rose-600 shrink-0" />
-                  )}
-                  <div>
-                    <h4 className="text-sm font-bold">
-                      {preview.is_feasible
-                        ? 'Orchestrix AI Constraint Feasibility: PASS'
-                        : 'Orchestrix AI Constraint Feasibility: INFEASIBLE'}
-                    </h4>
-                    <p className="text-xs mt-0.5 opacity-90">
-                      {preview.explanation}
-                    </p>
-                    {financialBlocked && preview?.financial_feasibility && (
-                      <p role="alert" className="text-xs mt-2 font-semibold">
-                        Financial shortfall: {formatINR(preview.financial_feasibility.shortfall)}.
-                        Minimum budget: {formatINR(preview.financial_feasibility.minimum_budget)}
-                        {' '}(actual spending plus booked and confirmed vendor commitments).
-                      </p>
-                    )}
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-2 shrink-0">
-                  <button
-                    type="button"
-                    onClick={handleRejectReplan}
-                    className="px-3.5 py-2 bg-white border border-gray-200 text-gray-700 rounded-xl text-xs font-bold hover:bg-gray-50 transition-colors flex items-center gap-1 cursor-pointer"
-                  >
-                    <X size={13} />
-                    <span>Reject</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={handleAcceptReplan}
-                    disabled={loading || acceptanceBlocked}
-                    className={`px-4 py-2 text-white rounded-xl text-xs font-bold transition-colors flex items-center gap-1.5 shadow-xs cursor-pointer ${
-                      acceptanceBlocked
-                        ? 'bg-gray-400 cursor-not-allowed'
-                        : 'bg-[#164B3D] hover:bg-[#103D32]'
-                    }`}
-                  >
-                    <Check size={14} />
-                    <span>
-                      {financialBlocked
-                        ? 'Cannot Accept: Financial Shortfall'
-                        : acceptanceBlocked
-                          ? 'Cannot Accept: Infeasible Revision'
-                          : 'Accept & Apply Revision'}
-                    </span>
-                  </button>
-                </div>
-              </div>
-
-              {/* Detected Changes List */}
-              {preview.changes && preview.changes.length > 0 && (
-                <div className="bg-gray-50 rounded-2xl p-4 border border-gray-100">
-                  <h4 className="text-xs font-bold uppercase text-gray-500 tracking-wider mb-2">
-                    Detected Modifications:
-                  </h4>
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                    {preview.changes.map((c: any, i: number) => (
-                      <div key={i} className="bg-white p-3 rounded-xl border border-gray-100 text-xs">
-                        <span className="text-[10px] font-bold text-gray-400 uppercase block mb-1">
-                          {c.field.replace('_', ' ')}
-                        </span>
-                        <div className="flex items-center gap-2 font-bold">
-                          <span className="text-gray-400 line-through">
-                            {typeof c.original === 'number' ? formatINR(c.original) : c.original}
-                          </span>
-                          <ArrowRight size={12} className="text-[#52B9A3]" />
-                          <span className="text-[#164B3D]">
-                            {typeof c.revised === 'number' ? formatINR(c.revised) : c.revised}
-                          </span>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {/* Side-by-Side Comparison Grid: Original vs Revised */}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                {/* Original Plan */}
-                <div className="bg-gray-50/70 border border-gray-200/80 rounded-2xl p-5 space-y-4">
-                  <div className="flex items-center justify-between pb-2 border-b border-gray-200">
-                    <span className="text-xs font-bold uppercase tracking-wider text-gray-500">
-                      Original Plan (Active)
-                    </span>
-                    <span className="text-xs font-bold text-gray-600">
-                      {formatINR(preview.original_plan.total_budget)}
-                    </span>
-                  </div>
-
-                  <div className="space-y-2 text-xs">
-                    <div className="flex justify-between py-1 border-b border-gray-100">
-                      <span className="text-gray-500 font-medium">Event Date:</span>
-                      <span className="font-bold text-[#17252B]">{preview.original_plan.event_date}</span>
-                    </div>
-                    <div className="flex justify-between py-1 border-b border-gray-100">
-                      <span className="text-gray-500 font-medium">Expected Guests:</span>
-                      <span className="font-bold text-[#17252B]">{preview.original_plan.guest_count}</span>
-                    </div>
-                  </div>
-
-                  <div className="pt-2">
-                    <span className="text-[11px] font-bold uppercase text-gray-400 tracking-wider block mb-2">
-                      Original Category Allocations:
-                    </span>
-                    <div className="space-y-1.5 max-h-48 overflow-y-auto pr-1">
-                      {preview.original_plan.categories?.map((cat: any) => (
-                        <div key={cat.id} className="flex justify-between text-xs py-1 px-2 bg-white rounded-lg border border-gray-100">
-                          <span className="text-gray-600 truncate">{cat.name}</span>
-                          <span className="font-bold text-gray-800">{formatINR(cat.allocated_amount)}</span>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-
-                {/* Revised Plan */}
-                <div className="bg-[#F3F7F2] border border-[#CCE4DA] rounded-2xl p-5 space-y-4">
-                  <div className="flex items-center justify-between pb-2 border-b border-[#DCE9E1]">
-                    <span className="text-xs font-bold uppercase tracking-wider text-[#164B3D]">
-                      Proposed Revised Plan
-                    </span>
-                    <span className="text-xs font-bold text-[#164B3D]">
-                      {formatINR(preview.revised_plan.total_budget)}
-                    </span>
-                  </div>
-
-                  <div className="space-y-2 text-xs">
-                    <div className="flex justify-between py-1 border-b border-[#E3E8E2]">
-                      <span className="text-gray-500 font-medium">Event Date:</span>
-                      <span className="font-bold text-[#17252B]">{preview.revised_plan.event_date}</span>
-                    </div>
-                    <div className="flex justify-between py-1 border-b border-[#E3E8E2]">
-                      <span className="text-gray-500 font-medium">Expected Guests:</span>
-                      <span className="font-bold text-[#17252B]">{preview.revised_plan.guest_count}</span>
-                    </div>
-                  </div>
-
-                  <div className="pt-2">
-                    <span className="text-[11px] font-bold uppercase text-[#164B3D] tracking-wider block mb-2">
-                      Proportionally Scaled Allocations:
-                    </span>
-                    <div className="space-y-1.5 max-h-48 overflow-y-auto pr-1">
-                      {preview.revised_plan.categories?.map((cat: any) => (
-                        <div key={cat.id} className="flex justify-between text-xs py-1 px-2 bg-white rounded-lg border border-[#E3E8E2]">
-                          <span className="text-gray-700 truncate">{cat.name}</span>
-                          <span className="font-bold text-[#164B3D]">{formatINR(cat.revised_amount)}</span>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              {preview.agent_workflow && (
-                <div className="pt-2">
-                  <AgentWorkflowPanel workflow={preview.agent_workflow} />
-                </div>
-              )}
-
-              {/* Bottom Action Footer */}
-              <div className="flex items-center justify-between pt-4 border-t border-gray-100 text-xs">
-                <span className="text-gray-400 font-medium">
-                  Orchestrix AI constraint guarantee: Original database state will NOT change until you click Accept.
-                </span>
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={handleRejectReplan}
-                    className="px-4 py-2 border border-gray-200 rounded-xl font-bold text-gray-600 hover:bg-gray-50 cursor-pointer"
-                  >
-                    Reject
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleAcceptReplan}
-                    disabled={loading || acceptanceBlocked}
-                    className={`px-5 py-2 text-white rounded-xl font-bold shadow-xs ${
-                      acceptanceBlocked
-                        ? 'bg-gray-400 cursor-not-allowed'
-                        : 'bg-[#164B3D] hover:bg-[#103D32] cursor-pointer'
-                    }`}
-                  >
-                    Accept Revision
-                  </button>
-                </div>
-              </div>
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* TAB 2: Three-Agent Review & Final Plan Overview */}
-      {activeTab === 'agents' && (
-        <div className="space-y-6">
-          {/* Event Overview Summary */}
-          <div className="bg-white rounded-3xl border border-[#E2E6DC] p-6 shadow-xs space-y-4">
-            <div className="flex flex-wrap items-start justify-between gap-4 pb-4 border-b border-[#E2E6DC]">
-              <div>
-                <span className="text-[10px] font-bold uppercase tracking-wider text-[#164B3D] bg-[#E5EFE8] px-2.5 py-0.5 rounded-full">
-                  {activeEvent.event_type.replace('_', ' ')} · {activeEvent.planning_mode === 'manual' ? 'Manual Plan' : 'Three-Agent Plan'}
-                </span>
-                <h2 className="text-xl font-black text-[#17252B] mt-2">
-                  {planDetails?.theme || activeEvent.name}
-                </h2>
-                {(planDetails?.description || activeEvent.description) && (
-                  <p className="text-xs text-[#66717A] mt-1 max-w-3xl leading-relaxed">
-                    {planDetails?.description || activeEvent.description}
+            <form
+              noValidate
+              onSubmit={(e) => {
+                e.preventDefault();
+                runGeneratePreview();
+              }}
+              className="space-y-4"
+            >
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="replan-instruction"
+                  className="block font-retro-mono text-xs font-bold uppercase text-[#1F1A17]"
+                >
+                  Change instruction
+                </label>
+                <Textarea
+                  id="replan-instruction"
+                  rows={3}
+                  disabled={working}
+                  placeholder={`Reduce budget from ${formatINR(activeEvent.total_budget)} and move the event two days earlier`}
+                  value={prompt}
+                  onChange={(e) => {
+                    setPrompt(e.target.value);
+                    if (promptError) setPromptError(null);
+                  }}
+                  hasError={Boolean(promptError)}
+                  aria-invalid={Boolean(promptError)}
+                  aria-describedby={promptError ? 'replan-instruction-error' : undefined}
+                />
+                {promptError && (
+                  <p id="replan-instruction-error" role="alert" className="font-retro-body text-xs font-semibold text-[#D93A2B]">
+                    {promptError}
                   </p>
                 )}
               </div>
 
-              <span
-                className={`text-xs font-bold uppercase px-3 py-1 rounded-full ${
-                  (planDetails?.feasibility_status || activeEvent.feasibility_status) === 'feasible'
-                    ? 'bg-emerald-50 text-emerald-700'
-                    : 'bg-rose-50 text-rose-700'
-                }`}
-              >
-                Validation: {planDetails?.feasibility_status || activeEvent.feasibility_status}
-              </span>
-            </div>
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-retro-mono text-[11px] font-bold uppercase text-[#4D433C]">
+                    Quick prompts:
+                  </span>
+                  {examplePrompts.map((example, idx) => (
+                    <button
+                      key={idx}
+                      type="button"
+                      disabled={working}
+                      onClick={() => {
+                        setPrompt(example);
+                        setPromptError(null);
+                      }}
+                      className="border-2 border-[#1F1A17] bg-[#F3E9D7] hover:bg-[#EADEC9] px-2.5 py-1 text-left font-retro-body text-xs text-[#1F1A17] cursor-pointer disabled:opacity-50"
+                    >
+                      {example}
+                    </button>
+                  ))}
+                </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
-              <div className="rounded-xl bg-[#FAF9F5] border border-[#E2E6DC] p-3">
-                <span className="text-[10px] font-bold uppercase text-[#66717A] block">Event Date</span>
-                <span className="font-bold text-[#17252B] mt-0.5 block">{formatDate(activeEvent.event_date)}</span>
+                <Button type="submit" disabled={working} className="shrink-0">
+                  {working ? 'Calculating preview...' : 'Calculate preview'}
+                </Button>
               </div>
-              <div className="rounded-xl bg-[#FAF9F5] border border-[#E2E6DC] p-3">
-                <span className="text-[10px] font-bold uppercase text-[#66717A] block">Location</span>
-                <span className="font-bold text-[#17252B] mt-0.5 block truncate">{activeEvent.location}</span>
-              </div>
-              <div className="rounded-xl bg-[#FAF9F5] border border-[#E2E6DC] p-3">
-                <span className="text-[10px] font-bold uppercase text-[#66717A] block">Guests</span>
-                <span className="font-bold text-[#17252B] mt-0.5 block">{activeEvent.guest_count} expected</span>
-              </div>
-              <div className="rounded-xl bg-[#FAF9F5] border border-[#E2E6DC] p-3">
-                <span className="text-[10px] font-bold uppercase text-[#66717A] block">Budget (Est. / Spent)</span>
-                <span className="font-bold text-[#17252B] mt-0.5 block">
-                  {formatINR(budgetSummary?.allocated_budget ?? activeEvent.allocated_budget)} / {formatINR(budgetSummary?.actual_expenses ?? activeEvent.actual_expenses)}
-                </span>
-              </div>
-            </div>
-          </div>
+            </form>
+          </Card>
 
-          {/* Agent Workflow Panel */}
-          {planDetails?.agent_workflow ? (
-            <AgentWorkflowPanel
-              workflow={planDetails.agent_workflow}
-              validation={planDetails.validation}
-              isAiGenerated={planDetails.is_ai_generated}
-              estimatedNotice={planDetails.estimated_notice}
-            />
-          ) : (
-            <div className="bg-white rounded-3xl border border-[#E2E6DC] p-6 text-xs text-[#66717A]">
-              This event was created in Manual mode without multi-agent synthesis. All deterministic budget and scheduling checks remain active.
+          {/* Honest working state */}
+          {working && (
+            <div className="space-y-3">
+              <LoadingState message={workingLabel} />
+              {slowBackend && (
+                <div className="border-2 border-[#1F1A17] bg-[#EADEC9] p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <p className="font-retro-body text-xs font-medium text-[#1F1A17]">
+                    Still waiting on the server. Keep waiting or cancel without losing your instruction text.
+                  </p>
+                  <Button type="button" variant="outline" size="sm" onClick={handleCancelInFlight}>
+                    Cancel wait
+                  </Button>
+                </div>
+              )}
             </div>
           )}
 
-          {/* Budget Breakdown & Task Checklist Summary */}
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <div className="bg-white rounded-3xl border border-[#E2E6DC] p-5 space-y-3">
-              <div className="flex items-center justify-between pb-2 border-b border-[#E2E6DC]">
-                <h3 className="text-sm font-bold text-[#17252B]">Budget Breakdown (Estimated vs Paid)</h3>
-                <span className="text-xs font-semibold text-[#66717A]">
-                  Ceiling: {formatINR(activeEvent.total_budget)}
-                </span>
-              </div>
-              {(budgetSummary?.categories || []).length === 0 ? (
-                <p className="text-xs text-[#66717A] py-4 text-center">No budget categories configured yet.</p>
-              ) : (
-                <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
-                  {(budgetSummary?.categories || []).map((cat: any) => (
-                    <div key={cat.id} className="flex items-center justify-between text-xs rounded-xl bg-[#FAF9F5] border border-[#E2E6DC] px-3 py-2">
-                      <div className="min-w-0">
-                        <span className="font-bold text-[#17252B] truncate block">{cat.name}</span>
-                        <span className="text-[10px] text-[#66717A]">
-                          {cat.is_mandatory ? 'Mandatory' : 'Variable'} · Paid: {formatINR(cat.actual_spent)}
-                        </span>
-                      </div>
-                      <span className="font-bold text-[#164B3D] shrink-0">{formatINR(cat.allocated_amount)}</span>
+          {/* Replan Preview: Verdict + Risks + Agent Workflow FIRST, then Before/After Diff */}
+          {preview && !working && (
+            <div className="space-y-6">
+              {/* Verdict and Accept / Reject Controls */}
+              <Card className="p-5 sm:p-6 space-y-4">
+                <div className="bg-[#EADEC9] px-3.5 py-2.5 text-xs font-retro-body font-semibold text-[#1F1A17]">
+                  Preview only: Your active event, budgets and task deadlines remain unchanged until you accept this revision.
+                </div>
+
+                <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-4 pb-3 border-b-2 border-[#1F1A17]">
+                  <div className="space-y-1.5 min-w-0">
+                    <h2 className="font-pixel text-[22px] font-bold text-[#1F1A17] leading-tight">
+                      {preview.is_feasible ? 'Revision passes constraint checks' : 'Revision fails constraint checks'}
+                    </h2>
+                    <p className="font-retro-body text-sm text-[#4D433C] leading-relaxed">
+                      {preview.explanation}
+                    </p>
+                    <div className="flex flex-wrap items-center gap-2 pt-1">
+                      <Badge variant={preview.is_feasible ? 'success' : 'destructive'} font="mono">
+                        {preview.is_feasible ? 'Feasibility: Pass' : 'Feasibility: Blocked'}
+                      </Badge>
+                      <Badge variant={preview.is_ai_generated ? 'success' : 'secondary'} font="mono">
+                        {preview.is_ai_generated ? 'Live model analysis' : 'Deterministic fallback'}
+                      </Badge>
                     </div>
-                  ))}
-                </div>
-              )}
-            </div>
+                    {financialBlocked && preview?.financial_feasibility && (
+                      <p role="alert" className="font-retro-body text-xs font-bold text-[#D93A2B] pt-1">
+                        Shortfall of {formatINR(preview.financial_feasibility.shortfall)}: minimum feasible budget is{' '}
+                        {formatINR(preview.financial_feasibility.minimum_budget)} based on actual spend and confirmed vendors.
+                      </p>
+                    )}
+                  </div>
 
-            <div className="bg-white rounded-3xl border border-[#E2E6DC] p-5 space-y-3">
-              <div className="flex items-center justify-between pb-2 border-b border-[#E2E6DC]">
-                <h3 className="text-sm font-bold text-[#17252B]">Task Checklist &amp; Dependencies</h3>
-                <span className="text-xs font-semibold text-[#66717A]">{tasks.length} Tasks</span>
-              </div>
-              {tasks.length === 0 ? (
-                <p className="text-xs text-[#66717A] py-4 text-center">No tasks created yet.</p>
-              ) : (
-                <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
-                  {tasks.map((t) => {
-                    const scheduled = planDetails?.validation?.scheduling?.schedule?.[t.id];
-                    const depNames = (t.dependency_ids || [])
-                      .map((id) => tasks.find((other) => other.id === id)?.name)
-                      .filter(Boolean);
-                    return (
-                      <div key={t.id} className="rounded-xl bg-[#FAF9F5] border border-[#E2E6DC] px-3 py-2 text-xs space-y-1">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="font-bold text-[#17252B] truncate">{t.name}</span>
-                          <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-[#E5EFE8] text-[#164B3D] shrink-0">
-                            {t.status}
-                          </span>
-                        </div>
-                        <div className="text-[11px] text-[#66717A] flex flex-wrap gap-x-3">
-                          {scheduled?.start_date && scheduled?.end_date && (
-                            <span>Window: {scheduled.start_date} → {scheduled.end_date}</span>
-                          )}
-                          {t.due_date && <span>Due: {formatDate(t.due_date)}</span>}
-                        </div>
-                        {depNames.length > 0 && (
-                          <div className="text-[10px] text-[#164B3D] font-medium">
-                            Depends on: {depNames.join(', ')}
+                  <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+                    <Button type="button" variant="outline" disabled={working} onClick={handleRejectReplan}>
+                      Discard preview
+                    </Button>
+                    <Button
+                      type="button"
+                      variant={acceptanceBlocked ? 'outline' : 'success'}
+                      disabled={working || acceptanceBlocked}
+                      onClick={runAcceptReplan}
+                    >
+                      {financialBlocked
+                        ? 'Blocked: financial shortfall'
+                        : acceptanceBlocked
+                        ? 'Blocked: infeasible'
+                        : 'Accept revision'}
+                    </Button>
+                  </div>
+                </div>
+
+                {/* Before vs After Summary */}
+                <div className="space-y-2">
+                  <p className="font-retro-mono text-xs font-bold uppercase text-[#1F1A17]">
+                    Before vs after summary
+                  </p>
+                  <div className="sm:hidden divide-y divide-[#1F1A17]/20 border-t-2 border-[#1F1A17]/20">
+                    {[
+                      {
+                        label: 'Total budget',
+                        before: formatINR(preview.original_plan?.total_budget ?? 0),
+                        after: formatINR(preview.revised_plan?.total_budget ?? 0),
+                      },
+                      {
+                        label: 'Event date',
+                        before: formatDate(preview.original_plan?.event_date),
+                        after: formatDate(preview.revised_plan?.event_date),
+                      },
+                      {
+                        label: 'Expected guests',
+                        before: String(preview.original_plan?.guest_count ?? ''),
+                        after: String(preview.revised_plan?.guest_count ?? ''),
+                      },
+                    ].map((row) => (
+                      <div key={row.label} className="py-2.5 space-y-1">
+                        <p className="font-retro-body text-xs font-bold text-[#1F1A17]">{row.label}</p>
+                        <div className="grid grid-cols-2 gap-2 font-retro-mono text-xs">
+                          <div>
+                            <span className="block text-[10px] uppercase text-[#4D433C]">Before</span>
+                            <span className="text-[#4D433C]">{row.before}</span>
                           </div>
-                        )}
+                          <div>
+                            <span className="block text-[10px] uppercase text-[#4D433C]">After</span>
+                            <span className="font-bold text-[#1F1A17]">{row.after}</span>
+                          </div>
+                        </div>
                       </div>
-                    );
-                  })}
+                    ))}
+                  </div>
+                  <div className="hidden sm:block">
+                    <Table>
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead>Field</TableHead>
+                          <TableHead>Before (Active)</TableHead>
+                          <TableHead>After (Preview)</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        <TableRow>
+                          <TableCell className="font-bold">Total budget</TableCell>
+                          <TableCell className="font-retro-mono">{formatINR(preview.original_plan?.total_budget ?? 0)}</TableCell>
+                          <TableCell className="font-retro-mono font-bold">{formatINR(preview.revised_plan?.total_budget ?? 0)}</TableCell>
+                        </TableRow>
+                        <TableRow>
+                          <TableCell className="font-bold">Event date</TableCell>
+                          <TableCell className="font-retro-mono">{formatDate(preview.original_plan?.event_date)}</TableCell>
+                          <TableCell className="font-retro-mono font-bold">{formatDate(preview.revised_plan?.event_date)}</TableCell>
+                        </TableRow>
+                        <TableRow>
+                          <TableCell className="font-bold">Expected guests</TableCell>
+                          <TableCell className="font-retro-mono">{preview.original_plan?.guest_count}</TableCell>
+                          <TableCell className="font-retro-mono font-bold">{preview.revised_plan?.guest_count}</TableCell>
+                        </TableRow>
+                      </TableBody>
+                    </Table>
+                  </div>
                 </div>
+              </Card>
+
+              {/* Highest-Severity Risks + Agent Handoff + Fallback Notice */}
+              {preview.agent_workflow && (
+                <AgentWorkflowPanel
+                  workflow={preview.agent_workflow}
+                  validation={preview.feasibility_details}
+                  isAiGenerated={Boolean(preview.is_ai_generated)}
+                  compact
+                />
+              )}
+
+              {/* Before vs After Budget Categories */}
+              {categoryComparisonRows.length > 0 && (
+                <Card className="p-5 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b-2 border-[#1F1A17]">
+                    <div>
+                      <h3 className="font-pixel text-[20px] font-bold text-[#1F1A17] leading-none">
+                        Category allocation comparison ({categoryComparisonRows.length})
+                      </h3>
+                      <p className="font-retro-mono text-xs text-[#4D433C] mt-1">
+                        Mandatory costs remain locked while variable lines scale proportionally.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setShowCompareTable((v) => !v)}
+                      className="font-retro-mono text-xs font-bold text-[#1F1A17] underline underline-offset-4 hover:text-[#D93A2B] cursor-pointer"
+                    >
+                      {showCompareTable ? 'Hide table' : 'Show table'}
+                    </button>
+                  </div>
+
+                  {showCompareTable && (
+                    <>
+                      <ul className="sm:hidden divide-y divide-[#1F1A17]/20">
+                        {categoryComparisonRows.map((row) => (
+                          <li key={row.id} className="py-2.5 first:pt-0 last:pb-0 space-y-1.5">
+                            <div className="flex items-start justify-between gap-2">
+                              <span className="font-retro-body text-sm font-bold text-[#1F1A17] break-words">
+                                {row.name}
+                              </span>
+                              <Badge variant={row.isMandatory ? 'destructive' : 'outline'} font="mono" className="shrink-0">
+                                {row.isMandatory ? 'Mandatory' : 'Variable'}
+                              </Badge>
+                            </div>
+                            <div className="grid grid-cols-3 gap-2 font-retro-mono text-xs">
+                              <div>
+                                <span className="block text-[10px] uppercase text-[#4D433C]">Before</span>
+                                <span className="text-[#4D433C]">{formatINR(row.before)}</span>
+                              </div>
+                              <div>
+                                <span className="block text-[10px] uppercase text-[#4D433C]">After</span>
+                                <span className="font-bold text-[#1F1A17]">{formatINR(row.after)}</span>
+                              </div>
+                              <div>
+                                <span className="block text-[10px] uppercase text-[#4D433C]">Delta</span>
+                                <span className="text-[#1F1A17]">
+                                  {row.delta === 0
+                                    ? '0'
+                                    : `${row.delta > 0 ? '+' : '-'}${formatINR(Math.abs(row.delta))}`}
+                                </span>
+                              </div>
+                            </div>
+                          </li>
+                        ))}
+                      </ul>
+                      <div className="hidden sm:block">
+                        <Table>
+                          <TableHeader>
+                            <TableRow>
+                              <TableHead>Category</TableHead>
+                              <TableHead>Constraint</TableHead>
+                              <TableHead className="text-right">Before</TableHead>
+                              <TableHead className="text-right">After</TableHead>
+                              <TableHead className="text-right">Delta</TableHead>
+                            </TableRow>
+                          </TableHeader>
+                          <TableBody>
+                            {categoryComparisonRows.map((row) => (
+                              <TableRow key={row.id}>
+                                <TableCell className="font-bold">{row.name}</TableCell>
+                                <TableCell>
+                                  <Badge variant={row.isMandatory ? 'destructive' : 'outline'} font="mono">
+                                    {row.isMandatory ? 'Mandatory' : 'Variable'}
+                                  </Badge>
+                                </TableCell>
+                                <TableCell className="text-right font-retro-mono text-[#4D433C]">
+                                  {formatINR(row.before)}
+                                </TableCell>
+                                <TableCell className="text-right font-retro-mono font-bold">
+                                  {formatINR(row.after)}
+                                </TableCell>
+                                <TableCell className="text-right font-retro-mono">
+                                  {row.delta === 0
+                                    ? 'No change'
+                                    : `${row.delta > 0 ? '+' : '-'}${formatINR(Math.abs(row.delta))}`}
+                                </TableCell>
+                              </TableRow>
+                            ))}
+                          </TableBody>
+                        </Table>
+                      </div>
+                    </>
+                  )}
+                </Card>
               )}
             </div>
-          </div>
-        </div>
-      )}
+          )}
+        </TabsContent>
 
-      {/* TAB 3: Plan Version History */}
-      {activeTab === 'history' && (
-        <div className="bg-white rounded-3xl border border-gray-100 p-6 shadow-xs space-y-4">
-          <div className="flex items-center justify-between pb-3 border-b border-gray-100">
-            <div>
-              <h3 className="text-sm font-bold text-[#17252B]">Plan Version History</h3>
-              <p className="text-xs text-gray-500">Every accepted plan modification is immutably archived with audit snapshots</p>
-            </div>
-            <span className="text-xs font-bold text-gray-400">{history.length} Saved Versions</span>
-          </div>
+        {/* TAB 2: Three-Agent Review & Current Plan */}
+        <TabsContent value="agents" className="space-y-6">
+          {initialLoading && !planDetails ? (
+            <LoadingState message="Loading agent handoff and plan details..." />
+          ) : (
+            <>
+              <Card className="p-5 sm:p-6 space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3 pb-3 border-b-2 border-[#1F1A17]">
+                  <div className="space-y-1 min-w-0">
+                    <h2 className="font-pixel text-[22px] font-bold text-[#1F1A17] leading-tight">
+                      {planDetails?.theme || activeEvent.name}
+                    </h2>
+                    {(planDetails?.description || activeEvent.description) && (
+                      <p className="font-retro-body text-sm text-[#4D433C] leading-relaxed">
+                        {planDetails?.description || activeEvent.description}
+                      </p>
+                    )}
+                  </div>
 
-          <div className="divide-y divide-gray-50">
-            {history.map((ver) => (
-              <div key={ver.id} className="py-4 flex items-start justify-between gap-4">
-                <div className="flex items-start gap-3">
-                  <div className={`w-8 h-8 rounded-xl flex items-center justify-center font-bold text-xs ${
-                    ver.is_active ? 'bg-[#164B3D] text-white shadow-xs' : 'bg-gray-100 text-gray-600'
-                  }`}>
-                    v{ver.version_number}
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    <Badge variant="outline" font="mono">
+                      {activeEvent.planning_mode === 'manual' ? 'Manual plan' : 'Three-agent plan'}
+                    </Badge>
+                    <Badge
+                      variant={feasibilityStatus === 'feasible' ? 'success' : 'destructive'}
+                      font="mono"
+                    >
+                      Validation: {feasibilityStatus}
+                    </Badge>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 font-retro-mono">
+                  <div>
+                    <span className="text-[11px] font-bold uppercase text-[#4D433C] block">Event date</span>
+                    <span className="text-sm font-bold text-[#1F1A17]">{formatDate(activeEvent.event_date)}</span>
                   </div>
                   <div>
-                    <div className="flex items-center gap-2">
-                      <span className="text-sm font-bold text-[#17252B]">
-                        Plan Version {ver.version_number}
-                      </span>
-                      {ver.is_active && (
-                        <span className="text-[10px] bg-[#E5EFE8] text-[#164B3D] font-bold px-2 py-0.5 rounded-full uppercase">
-                          Current Active
-                        </span>
-                      )}
-                      <span className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded-full ${
-                        ver.feasibility_status === 'feasible'
-                          ? 'bg-emerald-50 text-emerald-700'
-                          : 'bg-rose-50 text-rose-700'
-                      }`}>
-                        {ver.feasibility_status}
-                      </span>
-                    </div>
-
-                    <p className="text-xs text-gray-600 mt-1">
-                      {ver.change_summary || 'Baseline initial synthesis'}
-                    </p>
-
-                    <span className="text-[11px] text-gray-400 mt-2 block">
-                      Archived on {formatDate(ver.created_at)} by {ver.created_by}
+                    <span className="text-[11px] font-bold uppercase text-[#4D433C] block">Location</span>
+                    <span className="text-sm font-bold text-[#1F1A17] break-words">{activeEvent.location}</span>
+                  </div>
+                  <div>
+                    <span className="text-[11px] font-bold uppercase text-[#4D433C] block">Guests</span>
+                    <span className="text-sm font-bold text-[#1F1A17]">{activeEvent.guest_count}</span>
+                  </div>
+                  <div>
+                    <span className="text-[11px] font-bold uppercase text-[#4D433C] block">Allocated / Spent</span>
+                    <span className="text-sm font-bold text-[#1F1A17]">
+                      {formatINR(budgetSummary?.allocated_budget ?? activeEvent.allocated_budget)} /{' '}
+                      {formatINR(budgetSummary?.actual_expenses ?? activeEvent.actual_expenses)}
                     </span>
                   </div>
                 </div>
+              </Card>
+
+              {planDetails?.agent_workflow ? (
+                <AgentWorkflowPanel
+                  workflow={planDetails.agent_workflow}
+                  validation={planDetails.validation}
+                  isAiGenerated={planDetails.is_ai_generated}
+                  estimatedNotice={planDetails.estimated_notice}
+                />
+              ) : (
+                <Card className="p-5 font-retro-body text-sm text-[#4D433C]">
+                  This event uses Manual mode without a multi-agent workflow trace. Deterministic budget and task dependency validation remain active.
+                </Card>
+              )}
+
+              {/* Budget & Tasks Breakdown */}
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
+                <Card className="p-5 space-y-4">
+                  <div className="flex items-center justify-between gap-2 pb-3 border-b-2 border-[#1F1A17]">
+                    <div>
+                      <h3 className="font-pixel text-[20px] font-bold text-[#1F1A17] leading-none">
+                        Budget categories ({(budgetSummary?.categories || []).length})
+                      </h3>
+                      <p className="font-retro-mono text-xs text-[#4D433C] mt-1">
+                        Ceiling: {formatINR(activeEvent.total_budget)}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setShowBudgetList((v) => !v)}
+                      className="font-retro-mono text-xs font-bold text-[#1F1A17] underline underline-offset-4 hover:text-[#D93A2B] cursor-pointer"
+                    >
+                      {showBudgetList ? 'Collapse' : 'Expand'}
+                    </button>
+                  </div>
+
+                  {showBudgetList && (
+                    <>
+                      {(budgetSummary?.categories || []).length === 0 ? (
+                        <p className="font-retro-body text-sm text-[#4D433C] py-2">
+                          No budget categories configured yet.
+                        </p>
+                      ) : (
+                        <ul className="divide-y divide-[#1F1A17]/20">
+                          {(budgetSummary?.categories || []).map((cat: any) => (
+                            <li
+                              key={cat.id}
+                              className="py-2.5 first:pt-0 last:pb-0 flex items-center justify-between gap-3"
+                            >
+                              <div className="min-w-0">
+                                <p className="font-retro-body text-sm font-bold text-[#1F1A17] break-words">
+                                  {cat.name}
+                                </p>
+                                <p className="font-retro-mono text-xs text-[#4D433C]">
+                                  {cat.is_mandatory ? 'Mandatory' : 'Variable'} · Paid {formatINR(cat.actual_spent)}
+                                </p>
+                              </div>
+                              <span className="font-retro-mono text-sm font-bold text-[#1F1A17] shrink-0">
+                                {formatINR(cat.allocated_amount)}
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </>
+                  )}
+                </Card>
+
+                <Card className="p-5 space-y-4">
+                  <div className="flex items-center justify-between gap-2 pb-3 border-b-2 border-[#1F1A17]">
+                    <div>
+                      <h3 className="font-pixel text-[20px] font-bold text-[#1F1A17] leading-none">
+                        Tasks and dependencies ({tasks.length})
+                      </h3>
+                      <p className="font-retro-mono text-xs text-[#4D433C] mt-1">
+                        Scheduled execution sequence
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setShowTaskList((v) => !v)}
+                      className="font-retro-mono text-xs font-bold text-[#1F1A17] underline underline-offset-4 hover:text-[#D93A2B] cursor-pointer"
+                    >
+                      {showTaskList ? 'Collapse' : 'Expand'}
+                    </button>
+                  </div>
+
+                  {showTaskList && (
+                    <>
+                      {tasks.length === 0 ? (
+                        <p className="font-retro-body text-sm text-[#4D433C] py-2">
+                          No tasks created yet.
+                        </p>
+                      ) : (
+                        <ul className="divide-y divide-[#1F1A17]/20">
+                          {tasks.map((t) => {
+                            const scheduled = planDetails?.validation?.scheduling?.schedule?.[t.id];
+                            const depNames = (t.dependency_ids || [])
+                              .map((id) => tasks.find((other) => other.id === id)?.name)
+                              .filter(Boolean);
+                            return (
+                              <li key={t.id} className="py-2.5 first:pt-0 last:pb-0 space-y-1">
+                                <div className="flex items-start justify-between gap-2">
+                                  <span className="font-retro-body text-sm font-bold text-[#1F1A17] break-words">
+                                    {t.name}
+                                  </span>
+                                  <Badge variant="outline" font="mono" className="shrink-0">
+                                    {t.status}
+                                  </Badge>
+                                </div>
+                                <p className="font-retro-mono text-xs text-[#4D433C]">
+                                  {scheduled?.start_date && scheduled?.end_date
+                                    ? `Window ${scheduled.start_date} to ${scheduled.end_date}`
+                                    : t.due_date
+                                    ? `Due ${formatDate(t.due_date)}`
+                                    : 'No date assigned'}
+                                </p>
+                                {depNames.length > 0 && (
+                                  <p className="font-retro-mono text-xs text-[#1F1A17]">
+                                    Depends on: {depNames.join(', ')}
+                                  </p>
+                                )}
+                              </li>
+                            );
+                          })}
+                        </ul>
+                      )}
+                    </>
+                  )}
+                </Card>
               </div>
-            ))}
-          </div>
-        </div>
-      )}
+            </>
+          )}
+        </TabsContent>
+
+        {/* TAB 3: Version History */}
+        <TabsContent value="history" className="space-y-4">
+          {initialLoading && history.length === 0 ? (
+            <LoadingState message="Loading saved plan versions..." />
+          ) : history.length === 0 ? (
+            <EmptyState
+              title="No saved plan versions yet"
+              description="Accepted replan revisions and baseline snapshots will appear here in chronological order."
+            />
+          ) : (
+            <Card className="p-5 space-y-4">
+              <div className="pb-3 border-b-2 border-[#1F1A17]">
+                <h2 className="font-pixel text-[22px] font-bold text-[#1F1A17] leading-none">
+                  Saved plan versions ({history.length})
+                </h2>
+                <p className="font-retro-body text-xs text-[#4D433C] mt-1">
+                  Accepted revisions create a new immutable version without overwriting earlier baselines.
+                </p>
+              </div>
+
+              <ul className="sm:hidden divide-y divide-[#1F1A17]/20">
+                {history.map((ver) => (
+                  <li key={ver.id} className="py-3 first:pt-0 last:pb-0 space-y-1.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-retro-mono text-sm font-bold text-[#1F1A17]">
+                        v{ver.version_number}
+                      </span>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {ver.is_active && (
+                          <Badge variant="default" font="mono">
+                            Active
+                          </Badge>
+                        )}
+                        <Badge
+                          variant={ver.feasibility_status === 'feasible' ? 'success' : 'destructive'}
+                          font="mono"
+                        >
+                          {ver.feasibility_status}
+                        </Badge>
+                      </div>
+                    </div>
+                    <p className="font-retro-body text-sm text-[#1F1A17]">
+                      {ver.change_summary || 'Baseline plan'}
+                    </p>
+                    <p className="font-retro-mono text-xs text-[#4D433C]">
+                      {formatDate(ver.created_at)} · {ver.created_by}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+              <div className="hidden sm:block">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Version</TableHead>
+                      <TableHead>Status</TableHead>
+                      <TableHead>Summary</TableHead>
+                      <TableHead>Saved</TableHead>
+                      <TableHead>By</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {history.map((ver) => (
+                      <TableRow key={ver.id}>
+                        <TableCell className="font-retro-mono font-bold whitespace-nowrap">
+                          v{ver.version_number}
+                        </TableCell>
+                        <TableCell>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            {ver.is_active && (
+                              <Badge variant="default" font="mono">
+                                Active
+                              </Badge>
+                            )}
+                            <Badge
+                              variant={ver.feasibility_status === 'feasible' ? 'success' : 'destructive'}
+                              font="mono"
+                            >
+                              {ver.feasibility_status}
+                            </Badge>
+                          </div>
+                        </TableCell>
+                        <TableCell className="font-retro-body">
+                          {ver.change_summary || 'Baseline plan'}
+                        </TableCell>
+                        <TableCell className="font-retro-mono whitespace-nowrap">
+                          {formatDate(ver.created_at)}
+                        </TableCell>
+                        <TableCell className="font-retro-mono whitespace-nowrap">
+                          {ver.created_by}
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+            </Card>
+          )}
+        </TabsContent>
+      </Tabs>
     </div>
   );
 }
