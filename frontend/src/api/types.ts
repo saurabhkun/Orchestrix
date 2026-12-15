@@ -480,12 +480,16 @@ export interface CreativeContentPayload {
   cta_text: string;
   disclaimer: string;
   canvas?: import('../components/creative/editorTypes').CanvasDocumentState;
+  creative_direction?: string;
+  creative_preferences?: string;
+  creative_format?: import('../components/creative/editorTypes').CanvasFormat;
 }
 
 export interface CreativeGenerateResponse {
   design_type: CreativeDesignType;
   title: string;
   event_type: string;
+  audience?: string | null;
   budget_tier: CreativeBudgetTier;
   target_budget?: number | null;
   content: CreativeContentPayload;

@@ -154,6 +154,40 @@ def test_generate_save_update_attach_and_delete_designs(monkeypatch):
     assert client.get("/api/v1/creative/designs").json() == []
 
 
+def test_generate_uses_canonical_event_details_and_requested_direction(monkeypatch):
+    client = _auth_client("canonical-creative@example.com")
+    ev_id = _create_event(client, name="Aarohi's 21st Birthday")
+    monkeypatch.setattr(groq_service, "_available", False)
+
+    response = client.post(
+        "/api/v1/creative/generate",
+        json={
+            "design_type": "invitation",
+            "event_id": ev_id,
+            "event_name": "Incorrect browser value",
+            "event_type": "wedding",
+            "location": "Incorrect venue",
+            "event_date": "2099-01-01",
+            "target_budget": 1,
+            "audience": "2 guests",
+            "preferences": "Lavender and silver",
+            "creative_direction": "Elegant and modern",
+        },
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["target_budget"] == 350000
+    assert body["event_type"] == "wedding"
+    assert body["audience"] == "220 guests"
+    assert "Aarohi's 21st Birthday" in body["content"]["headline"]
+    assert body["content"]["date_text"] == "2027-05-15"
+    assert body["content"]["venue_text"] == "Solapur"
+    assert "#B8A1FF" in [swatch["hex"] for swatch in body["content"]["colors"]]
+    assert "#C0C0C0" in [swatch["hex"] for swatch in body["content"]["colors"]]
+    assert "Elegant and modern" in body["title"]
+
+
 def test_visual_preview_requires_key_and_enforces_rate_limit(monkeypatch):
     client = _auth_client("visual@example.com")
     # Missing GEMINI_API_KEY -> 503
