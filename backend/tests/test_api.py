@@ -209,6 +209,7 @@ class TestEventAPI:
             "unspent_budget": 99905.0,
             "remaining_budget": 99905.0,
             "description": sample_event_data["description"],
+            "preferences": sample_event_data["preferences"],
             "status": "active",
             "days_remaining": summary["days_remaining"],
             "task_count": 2,
@@ -257,6 +258,21 @@ class TestEventAPI:
         get_resp = client.get(f"/api/v1/events/{event_id}")
         assert get_resp.status_code == 200
         assert get_resp.json()["name"] == "Test Birthday Party"
+        assert get_resp.json()["preferences"] == "Outdoor setting preferred"
+
+    def test_update_event_returns_and_persists_preferences(self, client, sample_event_data):
+        create_resp = client.post("/api/v1/events/", json=sample_event_data)
+        event_id = create_resp.json()["id"]
+        upd_resp = client.put(
+            f"/api/v1/events/{event_id}",
+            json={"name": "Updated Birthday Party", "preferences": "Quiet acoustic music after 9 PM"},
+        )
+        assert upd_resp.status_code == 200
+        assert upd_resp.json()["preferences"] == "Quiet acoustic music after 9 PM"
+        list_resp = client.get("/api/v1/events/")
+        assert list_resp.status_code == 200
+        matched = next(e for e in list_resp.json() if e["id"] == event_id)
+        assert matched["preferences"] == "Quiet acoustic music after 9 PM"
 
     def test_validate_plan(self, client, sample_event_data):
         create_resp = client.post("/api/v1/events/", json=sample_event_data)

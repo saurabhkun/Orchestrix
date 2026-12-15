@@ -644,6 +644,7 @@ def get_event_summaries(db: Session, events: List[Event]) -> List[Dict[str, Any]
             "unspent_budget": unspent_budget,
             "remaining_budget": unspent_budget,
             "description": event.description,
+            "preferences": event.preferences,
             "status": event.status if isinstance(event.status, str) else event.status.value,
             "days_remaining": _calculate_days_remaining(event.event_date),
             "task_count": len(tasks),
@@ -703,6 +704,7 @@ def get_event_summary(db: Session, event_id: str, user_id: Optional[str] = None)
         "unspent_budget": unspent_budget,
         "remaining_budget": unspent_budget,  # Preserved for backward compatibility
         "description": event.description,
+        "preferences": event.preferences,
         "status": event.status if isinstance(event.status, str) else event.status.value,
         "days_remaining": days_remaining,
         "task_count": len(tasks),

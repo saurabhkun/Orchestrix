@@ -102,6 +102,8 @@ class EventSummary(BaseModel):
     location: str
     guest_count: int
     total_budget: float
+    description: Optional[str] = None
+    preferences: Optional[str] = None
     status: str
     days_remaining: int
     allocated_budget: float
