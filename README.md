@@ -16,6 +16,29 @@ Event organizers have to coordinate budgets, mandatory deposits, prerequisite ta
 
 ---
 
+## Features
+
+Full feature details, limits, and how-to steps are documented in [docs/FEATURES.md](docs/FEATURES.md).
+
+| Group | Feature | What it does | Route | How it works | Status |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Planning** | Conversational & Voice Planner | Chat or speak (English, Hindi, Marathi, Hinglish) to fill brief and draft | `/planner` | AI (Groq / Gemini Live WebSocket) + PlanForge | Partial (needs `GEMINI_API_KEY` for live voice) |
+| **Planning** | Classic AI & Hybrid Draft | Generate 3-agent draft, edit categories/tasks before saving | `/planner` | AI (Groq) + deterministic fallback + PlanForge | Working |
+| **Planning** | Manual Baseline | Create an empty event baseline without AI | `/planner` | Deterministic (`POST /events/`) | Working |
+| **Execution** | Dashboard | Deadlines, deduplicated risks, budget bars, task toggles, calendar | `/dashboard` | Deterministic aggregation | Working |
+| **Execution** | My Events | Search, filter, switch active event, or delete events | `/events` | Deterministic CRUD | Working |
+| **Execution** | Tasks & Timeline | Checklist with dependencies + Kahn topological execution order | `/tasks`, `/timeline` | Deterministic (Kahn topological sort) | Working |
+| **Execution** | Event Day Command Center | Countdown, hourly run-of-show conflicts, alerts, contingencies, assistant | `/event-day` | Deterministic DB + AI assistant (Groq/fallback) | Working (in-app alerts only) |
+| **Execution** | AI Workspace & Settings | Replan preview/accept, `PlanVersion` history, metadata/notes settings | `/workspace`, `/settings` | AI replan + PlanForge exposure checks | Working |
+| **Budget & Vendors** | Budget & Expenses | Ceiling, allocations, mandatory/fixed locks, expenses, donut + text chart | `/budget` | Deterministic (`financial_service`) | Working |
+| **Budget & Vendors** | Vendors & AI Discovery | Checklist, Google Places search, lazy contacts, NL ranking & comparison | `/vendors` | Deterministic DB + Google Places + AI ranking | Partial (needs `GOOGLE_MAPS_API_KEY` for live search) |
+| **Creative Studio** | Theme, Decor & Moodboard | Palette, typography, 5-area decor blueprint, swaps, AI visual preview | `/creative` | AI (Groq / Gemini Image) + template fallback | Partial (needs `GEMINI_API_KEY` for AI art) |
+| **Creative Studio** | Invitation & Poster Canvas | 6 templates (incl. Marathi/Hindi), shapes, uploads, undo/redo, PNG/JPG/PDF | `/creative` | Template + HTML5 Canvas (deterministic) + AI Art | Working |
+| **Showcase & Support** | Community, Reviews & Support | Galleries, before/after, verified-event reviews, stories, FAQs, moderation | `/community` | Real user DB submissions + static FAQs | Working (FAQs static; moderation via `ADMIN_EMAILS`) |
+| **Platform** | Auth, Demo Login & Reset | Register, login, 1-click evaluator login, Brevo password reset, isolation | `/login`, `/signup`, `/forgot-password`, `/reset-password` | Deterministic JWT/`bcrypt` + Brevo HTTPS | Partial (needs `BREVO_API_KEY` for reset emails) |
+
+---
+
 ## Screenshots
 
 Verified captures from the pixel-beige UI in `docs/screenshots/`:
