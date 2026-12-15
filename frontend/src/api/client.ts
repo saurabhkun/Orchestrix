@@ -141,6 +141,16 @@ export const api = {
     request<import('./types').GooglePlaceResult>(
       `/api/vendors/places/${encodeURIComponent(placeId)}`
     ),
+  discoverVendorsAI: (data: {
+    prompt: string;
+    history?: { role: 'user' | 'assistant'; content: string }[];
+    current_requirements?: import('./types').VendorRequirements | null;
+    event_id?: string | null;
+  }) =>
+    request<import('./types').VendorDiscoverResponse>('/api/vendors/discover', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
   listVendors: (eventId: string) => request<import('./types').VendorItem[]>(`/events/${eventId}/vendors/`),
   createVendor: (eventId: string, data: Record<string, unknown>) =>
     request<import('./types').VendorItem>(`/events/${eventId}/vendors/`, { method: 'POST', body: JSON.stringify(data) }),

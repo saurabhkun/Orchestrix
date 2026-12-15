@@ -13,6 +13,8 @@ from app.models.vendor import Vendor
 from app.schemas.vendor import (
     GooglePlaceResult,
     VendorCreate,
+    VendorDiscoverRequest,
+    VendorDiscoverResponse,
     VendorResponse,
     VendorSearchRequest,
     VendorSearchResponse,
@@ -25,6 +27,7 @@ from app.services.places_service import (
     search_places,
     search_rate_limiter,
 )
+from app.services.vendor_discovery_service import discover_and_rank_vendors
 
 router = APIRouter(prefix="/events/{event_id}/vendors", tags=["vendors"])
 search_router = APIRouter(tags=["vendors"])
@@ -118,6 +121,44 @@ def get_google_place_details_v1(
 ):
     """Versioned alias for lazy Place Details lookup."""
     return _fetch_place_details_response(place_id, current_user)
+
+
+def _perform_vendor_discover(
+    payload: VendorDiscoverRequest,
+    current_user: User,
+    db: Session,
+) -> VendorDiscoverResponse:
+    event = None
+    if payload.event_id:
+        event = get_user_event_or_404(db, payload.event_id, current_user.id)
+    try:
+        return discover_and_rank_vendors(
+            payload,
+            user_key=str(current_user.id),
+            event=event,
+        )
+    except PlacesServiceError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.message) from None
+
+
+@search_router.post("/api/vendors/discover", response_model=VendorDiscoverResponse)
+def discover_vendors_ai(
+    payload: VendorDiscoverRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """AI-powered natural-language vendor discovery and ranking over real Google Places results."""
+    return _perform_vendor_discover(payload, current_user, db)
+
+
+@search_router.post("/api/v1/vendors/discover", response_model=VendorDiscoverResponse, include_in_schema=False)
+def discover_vendors_ai_v1(
+    payload: VendorDiscoverRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Versioned alias for AI vendor discovery."""
+    return _perform_vendor_discover(payload, current_user, db)
 
 
 @router.get("/", response_model=List[VendorResponse])

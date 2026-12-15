@@ -41,6 +41,8 @@ BASE_DETAIL_FIELDS = (
     "nationalPhoneNumber",
     "internationalPhoneNumber",
     "websiteUri",
+    "priceLevel",
+    "photos",
 )
 RATING_DETAIL_FIELDS = (
     "rating",
@@ -165,6 +167,13 @@ def _normalize_place(raw: Dict[str, Any], include_rating: bool) -> Dict[str, Any
             "longitude": float(loc["longitude"]),
         }
 
+    photos = raw.get("photos")
+    photo_name = None
+    if isinstance(photos, list) and photos and isinstance(photos[0], dict):
+        raw_photo = str(photos[0].get("name") or "").strip()
+        if raw_photo.startswith("places/"):
+            photo_name = raw_photo
+
     result: Dict[str, Any] = {
         "place_id": raw_id,
         "business_name": business_name or "Unnamed business",
@@ -175,6 +184,8 @@ def _normalize_place(raw: Dict[str, Any], include_rating: bool) -> Dict[str, Any
         "national_phone": raw.get("nationalPhoneNumber"),
         "international_phone": raw.get("internationalPhoneNumber"),
         "website_uri": raw.get("websiteUri"),
+        "price_level": raw.get("priceLevel"),
+        "photo_name": photo_name,
     }
 
     if include_rating:

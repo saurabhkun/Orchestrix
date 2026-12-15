@@ -203,8 +203,41 @@ export interface GooglePlaceResult {
   national_phone?: string | null;
   international_phone?: string | null;
   website_uri?: string | null;
+  price_level?: string | null;
+  photo_name?: string | null;
   rating?: number | null;
   review_count?: number | null;
+}
+
+export interface VendorRequirements {
+  category?: string | null;
+  location?: string | null;
+  budget_inr?: number | null;
+  guest_count?: number | null;
+  style_preferences?: string | null;
+  required_services: string[];
+  limit: number;
+  require_website: boolean;
+  affordable_only: boolean;
+}
+
+export interface RankedVendorRecommendation {
+  place: GooglePlaceResult;
+  ai_relevance_score: number;
+  match_reasons: string[];
+  verified_facts: string[];
+  caution_note: string;
+}
+
+export interface VendorDiscoverResponse {
+  extracted_requirements: VendorRequirements;
+  needs_clarification: boolean;
+  follow_up_question?: string | null;
+  search_query_used?: string | null;
+  recommendations: RankedVendorRecommendation[];
+  used_ai: boolean;
+  fallback_reason?: string | null;
+  attribution_notice: string;
 }
 
 export interface VendorSearchRequest {

@@ -23,6 +23,7 @@ import { EmptyState, ErrorState, LoadingState } from '@/components/app/StateNoti
 import { useToast } from '@/components/app/ToastContext';
 import { APP_CONTAINER_CLASS } from '../data/landingContent';
 import { formatINR } from '../utils/format';
+import AIVendorDiscovery from '../components/vendors/AIVendorDiscovery';
 
 type VendorRow = VendorItem;
 
@@ -544,6 +545,16 @@ export default function Vendors() {
               </div>
             </div>
           </Card>
+
+          {/* AI-Powered Vendor Discovery & Ranking */}
+          <AIVendorDiscovery
+            eventId={targetEventId || activeEventId || null}
+            savedPlaceIds={targetEventPlaceIds}
+            placeDetailsById={placeDetailsById}
+            loadingPlaceIds={loadingPlaceIds}
+            onLoadContactDetails={loadPlaceContactDetails}
+            onShortlistPlace={openAssignDialog}
+          />
 
           {/* Google Maps Vendor Discovery */}
           <Card className="p-5 space-y-4">

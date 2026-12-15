@@ -386,3 +386,78 @@ def test_lazy_place_details_endpoint_fetches_contact_fields_on_demand(monkeypatc
         cached_resp = client.get("/api/vendors/places/ChIJContact123")
         assert cached_resp.status_code == 200
         assert captured == {}
+
+
+def test_ai_vendor_discovery_extraction_ranking_and_refinements(monkeypatch):
+    from app.services.groq_service import groq_service
+
+    monkeypatch.setattr(settings, "google_maps_api_key", "fake-google-key")
+    monkeypatch.setattr(groq_service, "_available", False)
+
+    client = TestClient(app)
+    assert client.post("/api/vendors/discover", json={"prompt": "Find decorators in Pune"}).status_code == 401
+    _register_and_auth(client, "discover@example.com")
+
+    # 1. Missing location asks one clarification question without calling Google Places
+    clarify = client.post("/api/vendors/discover", json={"prompt": "Find 5 wedding decorators"})
+    assert clarify.status_code == 200
+    assert clarify.json()["needs_clarification"] is True
+    assert clarify.json()["follow_up_question"]
+
+    # 2. Natural-language query extracts fields and ranks real Google Places candidates
+    def fake_post(self, url, headers=None, json=None):
+        return SimpleNamespace(
+            status_code=200,
+            json=lambda: {
+                "places": [
+                    {
+                        "id": "places/ChIJPuneDeco1",
+                        "displayName": {"text": "Marigold Modern Decor"},
+                        "formattedAddress": "Senapati Bapat Rd, near JW Marriott Pune",
+                        "primaryTypeDisplayName": {"text": "Wedding Decorator"},
+                        "googleMapsUri": "https://maps.google.com/?cid=101",
+                    },
+                    {
+                        "id": "places/ChIJPuneDeco2",
+                        "displayName": {"text": "Pune Classic Events"},
+                        "formattedAddress": "Kothrud, Pune",
+                        "primaryTypeDisplayName": {"text": "Event Planner"},
+                        "googleMapsUri": "https://maps.google.com/?cid=102",
+                    },
+                ]
+            },
+        )
+
+    with patch("app.services.places_service._create_http_client", return_value=_make_mock_client(post_fn=fake_post)()):
+        resp = client.post(
+            "/api/vendors/discover",
+            json={
+                "prompt": "Find 5 modern wedding decorators near JW Marriott Pune for 600 guests within 5 lakh",
+                "history": [],
+            },
+        )
+        assert resp.status_code == 200
+        data = resp.json()
+        assert data["needs_clarification"] is False
+        assert data["extracted_requirements"]["location"] == "JW Marriott Pune"
+        assert data["extracted_requirements"]["guest_count"] == 600
+        assert data["extracted_requirements"]["budget_inr"] == 500000
+        assert data["extracted_requirements"]["limit"] == 5
+        assert len(data["recommendations"]) == 2
+        assert data["recommendations"][0]["place"]["business_name"] == "Marigold Modern Decor"
+        assert data["recommendations"][0]["ai_relevance_score"] > data["recommendations"][1]["ai_relevance_score"]
+
+        # 3. Conversational refinement preserves previous location & budget
+        refined = client.post(
+            "/api/vendors/discover",
+            json={
+                "prompt": "Show me more affordable options with floral experience",
+                "history": [{"role": "user", "content": "Find 5 modern wedding decorators near JW Marriott Pune"}],
+                "current_requirements": data["extracted_requirements"],
+            },
+        )
+        assert refined.status_code == 200
+        ref_req = refined.json()["extracted_requirements"]
+        assert ref_req["location"] == "JW Marriott Pune"
+        assert ref_req["affordable_only"] is True
+        assert "Floral design" in ref_req["required_services"]
