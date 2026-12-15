@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { AlertTriangle, Eye, EyeOff } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Eye, EyeOff } from 'lucide-react';
 import { Button } from '@/components/ui/8bit/button';
 import { Card } from '@/components/ui/8bit/card';
 import { Input } from '@/components/ui/8bit/input';
@@ -17,7 +17,12 @@ export default function AuthFormCard({ mode }: AuthFormCardProps) {
   const navigate = useNavigate();
   const location = useLocation();
 
-  const fromState = (location.state as { from?: { pathname?: string; search?: string } } | null)?.from;
+  const locationState = (location.state as {
+    from?: { pathname?: string; search?: string };
+    passwordChanged?: boolean;
+  } | null);
+  const fromState = locationState?.from;
+  const passwordChangedNotice = Boolean(locationState?.passwordChanged);
   const redirectTarget = fromState?.pathname
     ? `${fromState.pathname}${fromState.search || ''}`
     : '/dashboard';
@@ -162,6 +167,16 @@ export default function AuthFormCard({ mode }: AuthFormCardProps) {
                   </div>
                 )}
 
+                {mode === 'login' && passwordChangedNotice && !error && (
+                  <div
+                    role="status"
+                    className="p-3 bg-[#A8D5A2] border-2 border-[#1F1A17] text-[#1F1A17] text-xs font-retro-body flex items-start gap-2"
+                  >
+                    <CheckCircle2 size={16} className="shrink-0 mt-0.5" aria-hidden="true" />
+                    <span>Password updated. Sign in with your new password.</span>
+                  </div>
+                )}
+
                 <div className="space-y-1.5">
                   <label
                     htmlFor="auth-email"
@@ -179,6 +194,16 @@ export default function AuthFormCard({ mode }: AuthFormCardProps) {
                     onChange={(e) => setEmail(e.target.value)}
                   />
                 </div>
+
+                {mode === 'login' && passwordChangedNotice && !error && (
+                  <div
+                    role="status"
+                    className="p-3 bg-[#A8D5A2] border-2 border-[#1F1A17] text-[#1F1A17] text-xs font-retro-body flex items-start gap-2"
+                  >
+                    <CheckCircle2 size={16} className="shrink-0 mt-0.5" aria-hidden="true" />
+                    <span>Password updated. Sign in with your new password.</span>
+                  </div>
+                )}
 
                 <div className="space-y-1.5">
                   <label
@@ -208,6 +233,16 @@ export default function AuthFormCard({ mode }: AuthFormCardProps) {
                       {showPassword ? <EyeOff size={16} aria-hidden="true" /> : <Eye size={16} aria-hidden="true" />}
                     </button>
                   </div>
+                  {mode === 'login' && (
+                    <div className="flex justify-end pt-0.5">
+                      <Link
+                        to="/forgot-password"
+                        className="font-retro-body text-xs font-bold text-[#1F1A17] underline underline-offset-4 hover:text-[#D93A2B] focus-visible:outline-2 focus-visible:outline-[#1F1A17]"
+                      >
+                        Forgot password?
+                      </Link>
+                    </div>
+                  )}
                 </div>
 
                 <Button

@@ -23,6 +23,12 @@ class Settings(BaseSettings):
     jwt_secret_key: str = os.getenv("JWT_SECRET_KEY", "")
     jwt_algorithm: str = "HS256"
     access_token_expire_minutes: int = 1440  # 24 hours
+    password_reset_expire_minutes: int = 15
+
+    # Transactional Email (Brevo HTTPS API)
+    brevo_api_key: str = ""
+    mail_from: str = ""
+    frontend_url: str = "http://localhost:5173"
 
     # Cookie security settings
     cookie_secure: bool = False  # Set to True in production (HTTPS)
