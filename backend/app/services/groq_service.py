@@ -1,5 +1,5 @@
 """
-Groq AI service for Aventra.
+Groq AI service for Orchestrix AI.
 
 Replaces the Gemini integration. Uses the official Groq Python SDK with
 OpenAI-compatible JSON mode for structured output.

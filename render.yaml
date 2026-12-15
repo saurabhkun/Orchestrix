@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: aventra-api
+    name: orchestrix-api
     runtime: python
     plan: free
     rootDir: backend

@@ -53,7 +53,7 @@ def test_render_yaml_defines_valid_single_web_service():
     assert len(services) == 1
     service = services[0]
     assert service["type"] == "web"
-    assert service["name"] == "aventra-api"
+    assert service["name"] == "orchestrix-api"
     assert service["rootDir"] == "backend"
     assert service["healthCheckPath"] == "/api/health"
     assert "alembic upgrade head" in service["startCommand"]

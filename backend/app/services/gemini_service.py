@@ -1,5 +1,5 @@
 """
-Gemini AI service for Aventra.
+Gemini AI service for Orchestrix AI.
 
 Handles structured AI generation with Pydantic validation and honest fallback.
 All prompts are defined here, away from business logic.

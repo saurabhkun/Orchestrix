@@ -1,152 +1,268 @@
 <div align="center">
   <h1>Orchestrix AI</h1>
-  <p><strong>Three Agents. One Flawless Event.</strong></p>
+  <p><strong>Plan events across budget, deadlines, and vendor commitments with three-stage AI synthesis and deterministic constraint checks.</strong></p>
+
   <p>
-    An intelligent multi-agent event planning platform that plans, budgets, schedules, and reviews events using three specialized AI agents—backed by deterministic constraint checks before any revised plan is applied.
+    <a href="https://frontend-chi-pied-48.vercel.app"><strong>Live Application</strong></a>
+    &nbsp;&middot;&nbsp;
+    <a href="https://orchestrix-api-5wfl.onrender.com/api/docs"><strong>Backend API Docs</strong></a>
+    &nbsp;&middot;&nbsp;
+    <a href="https://orchestrix-api-5wfl.onrender.com/api/health"><strong>API Health</strong></a>
+    &nbsp;&middot;&nbsp;
+    <a href="https://github.com/saurabhkun/Orchestrix"><strong>Repository</strong></a>
   </p>
+
   <p>
-    <img src="https://img.shields.io/badge/React-19-149ECA?logo=react&logoColor=white" alt="React 19">
-    <img src="https://img.shields.io/badge/TypeScript-6-3178C6?logo=typescript&logoColor=white" alt="TypeScript">
-    <img src="https://img.shields.io/badge/FastAPI-0.115-009688?logo=fastapi&logoColor=white" alt="FastAPI">
-    <img src="https://img.shields.io/badge/Auth-JWT%20%26%20Bcrypt-009688" alt="Auth with JWT and Bcrypt">
-    <img src="https://img.shields.io/badge/Validation-Deterministic%20Constraints-164B3D" alt="Deterministic Constraints">
-    <img src="https://img.shields.io/badge/AI-Groq-F55036?logo=groq&logoColor=white" alt="Groq">
-    <img src="https://img.shields.io/badge/Database-PostgreSQL%20%2F%20SQLite-4169E1?logo=postgresql&logoColor=white" alt="PostgreSQL and SQLite">
+    <img src="https://img.shields.io/badge/React-19-1F1A17?logo=react&logoColor=FF6B35" alt="React 19">
+    <img src="https://img.shields.io/badge/TypeScript-6-1F1A17?logo=typescript&logoColor=B8A1FF" alt="TypeScript">
+    <img src="https://img.shields.io/badge/FastAPI-0.115-1F1A17?logo=fastapi&logoColor=A8D5A2" alt="FastAPI">
+    <img src="https://img.shields.io/badge/Solver-OR--Tools%20CP--SAT-1F1A17" alt="OR-Tools CP-SAT">
+    <img src="https://img.shields.io/badge/LLM-Groq%20%2B%20Fallback-1F1A17" alt="Groq with Deterministic Fallback">
+    <img src="https://img.shields.io/badge/Database-PostgreSQL%20%2F%20SQLite-1F1A17?logo=postgresql&logoColor=white" alt="PostgreSQL and SQLite">
   </p>
+
+  <br>
+  <img src="docs/screenshots/landing-page.png" alt="Orchestrix AI landing page hero and Royal Garden Wedding interactive sample preview" width="100%">
 </div>
 
-## Product preview
+---
 
-The interface uses an understated cream, forest-green, and mint palette. These screenshots show the workspace interface.
+## Table of Contents
 
+- [Overview](#overview)
+- [Key Features](#key-features)
+- [How the Three Agents Work](#how-the-three-agents-work)
+- [PlanForge Deterministic Validation](#planforge-deterministic-validation)
+- [End-to-End Planning Workflow](#end-to-end-planning-workflow)
+- [Screenshots](#screenshots)
+- [System Architecture](#system-architecture)
+- [Technology Stack](#technology-stack)
+- [Repository Structure](#repository-structure)
+- [Local Setup](#local-setup)
+- [Environment Variables](#environment-variables)
+- [Running & Verification](#running--verification)
+- [API Reference](#api-reference)
+- [Deployment](#deployment)
+- [Known Limitations](#known-limitations)
+- [Future Improvements](#future-improvements)
+- [Contributors & Acknowledgements](#contributors--acknowledgements)
 
-The **My Events** and **Tasks** pages are implemented, but screenshots for those pages were not supplied and are not represented here.
+---
 
-## Why Orchestrix AI?
+## Overview
 
-Planning an event means coordinating dates, people, tasks, costs, and vendors—often across separate tools. **Orchestrix AI** brings those records into one event workspace. It helps organizers track what is planned and committed, while its internal constraint-validation engine (`app/planforge`) checks budget and schedule constraints instead of leaving feasibility entirely to a language model.
+Coordinating an event requires tracking interlocking budgets, mandatory vendor deposits, task prerequisites, and hard deadlines. Pure spreadsheet tracking leaves risk discovery manual, while pure LLM planners frequently invent numbers or miss impossible schedules.
 
-## What is implemented
+**Orchestrix AI** brings budgets, expenses, dependency-ordered tasks, vendor checklists, and versioned replanning into one workspace. Structured drafts and revision proposals are generated sequentially across three specialized prompt roles (**Mastermind**, **Workhorse**, and **Devil's Advocate**) and then verified in the backend by **PlanForge**—an internal deterministic validation engine powered by Google OR-Tools and topological graph analysis—before any revision is saved.
 
-- **User authentication & session management** — self-service user signup, login, and logout powered by FastAPI, PyJWT, and bcrypt password hashing. Supports HttpOnly/SameSite cookies with an in-memory Bearer token fallback; the `Secure` cookie flag is configurable and enabled for the configured HTTPS deployment.
-- **Multi-user event isolation** — backend ownership checks restrict authenticated organizers to their own events and event-related tasks, budgets, expenses, vendors, and replan proposals. Unauthenticated requests return `401 Unauthorized`; inaccessible events return `404 Not Found`, avoiding disclosure of whether a foreign event exists.
-- **Event creation and management** — create, view, update, and delete events; capture event details and generate a proposed baseline plan. Groq-powered generation is optional; a deterministic template fallback is available without it.
-- **Dashboard and My Events** — review event information and navigate between events and planning areas.
-- **Task management** — create and update tasks, including status, duration, deadlines, priorities, milestones, assignees, and dependencies.
-- **Timeline** — inspect task ordering, milestone status, dependencies, and schedule conflicts.
-- **Budget management** — manage budget categories and line-item expenses, including estimated and actual costs and payment status.
-- **Vendor checklist** — manually track vendor details, estimated costs, and booking status. This is an organizer-maintained checklist, not a vendor marketplace or matching system.
-- **AI-assisted replanning** — request proposed budget, date, or guest-count changes in natural language; review a preview and feasibility details; then accept or reject.
-- **Plan history** — accepted revisions are saved as plan versions with feasibility details and a change summary.
-- **Constraint-aware acceptance** — infeasible previews are blocked, mandatory budget items are preserved during replanning, and the backend acceptance endpoint independently rechecks existing financial exposure before applying a revision.
+- **Frontend (Vercel):** <https://frontend-chi-pied-48.vercel.app>
+- **Backend API (Render):** <https://orchestrix-api-5wfl.onrender.com>
+- **Source Code:** <https://github.com/saurabhkun/Orchestrix>
 
-## Authentication and user isolation
+---
 
-Orchestrix AI implements user authentication and backend event-ownership checks:
+## Key Features
 
-### Architecture & Security Flow
+- **User Authentication & Ownership Isolation:** Self-service registration and sign-in (`bcrypt` password hashing + `PyJWT` HS256 tokens via `HttpOnly` cookies and Bearer token fallback). All event, budget, task, vendor, and replan endpoints verify ownership (`401` when unauthenticated, `404` for inaccessible resources).
+- **Manual & AI Planning Modes:** Start from an empty manual baseline or generate an editable draft plan (`POST /api/v1/events/ai-draft`) with optional mandatory fixed expenses before saving.
+- **Three-Stage Handoff Visibility:** Inspect the recorded trace (`Mastermind -> Workhorse -> Devil's Advocate`), sorted risks by severity (`critical`, `high`, `medium`, `low`), overlooked requirements, recommendations, and an explicit notice whenever the deterministic fallback ran instead of Groq.
+- **Dashboard Summary:** Leads with overdue/upcoming task deadlines and deduplicated risks, followed by budget progress bars, interactive task toggles, vendor status counts, and a compact monthly calendar.
+- **Tasks & Topological Timeline:** Filter tasks by status, link prerequisite tasks (`dependency_ids`), toggle completion inline, and view the Kahn topologically sorted execution sequence with conflict and deadline alerts.
+- **Budget & Expense Management:** Track total ceiling, allocated totals, actual paid expenses, vendor commitments, and unallocated funds; protect `is_mandatory` and `is_fixed` categories; inspect category shares via an interactive donut chart paired with a full text breakdown.
+- **Vendor Directory:** Organizer-maintained vendor checklist tracking service category, contact person, phone/email, estimated vs. actual cost, notes, and booking status (`not_contacted`, `contacted`, `negotiating`, `booked`, `confirmed`, `cancelled`).
+- **Safe Natural-Language Replanning:** Request budget, date, or guest changes in plain English, compare active vs. proposed values side by side, and inspect feasibility before accepting. Accepted revisions persist as immutable `PlanVersion` records without overwriting prior history.
+- **Event Settings:** Update core event metadata, status, ceiling, and planning notes directly with unsaved-change indicators and an explicit reminder that metadata saves do not automatically recompute schedules or categories.
 
-- **Registration (`POST /api/v1/auth/register`)**: Validates and normalizes the email format, requires a name field, enforces unique accounts, and hashes passwords with `bcrypt` before persisting them.
-- **Authentication (`POST /api/v1/auth/login`)**: Verifies credentials against the stored bcrypt password hash and issues a signed JSON Web Token (JWT) using `PyJWT` with the HS256 signing algorithm. The token is returned in the response payload and set in an `HttpOnly` cookie. `SameSite` and `Secure` behavior are configurable; the deployment configuration enables `Secure` for HTTPS and uses `SameSite=None` for the cross-site frontend/backend setup.
-- **Session Verification & Logout (`GET /api/v1/auth/me`, `POST /api/v1/auth/logout`)**: Validates active tokens, exposes the authenticated organizer's profile, and flushes session cookies upon sign-out.
-- **Dual Credential Resolution**: The backend accepts an `access_token` cookie or an `Authorization: Bearer <token>` header.
+---
 
-### Ownership Enforcement & Data Isolation
+## How the Three Agents Work
 
-- **Route Guarding**: All event-management endpoints require an authenticated user via FastAPI's `current_user: User = Depends(get_current_user)` dependency.
-- **Sub-resource Ownership Checks**: Event-related endpoints verify event ownership before reading or changing that event's tasks, budget, expenses, vendors, timeline dependencies, or replan proposals.
-- **Non-disclosing Event Responses**: Requests for inaccessible events return `404 Not Found` rather than identifying whether an event belongs to another account.
-- **Legacy Record Handling**: Events without an owner are excluded from authenticated event listings and cannot be accessed through owner-checked event endpoints.
-- **Client Route Protection**: The landing page remains publicly accessible. Workspace routes (`/events`, `/dashboard`, `/budget`, `/timeline`, `/tasks`, `/vendors`, `/ai-workspace`, `/settings`) are wrapped in `ProtectedRoute`, automatically prompting unauthenticated visitors to sign in or create an account via the modal dialog.
+Orchestrix AI uses an orchestrated backend pipeline (`backend/app/services/agent_orchestrator.py`), not autonomous background agents. Each request invokes up to three sequential prompt roles with structured Pydantic JSON schemas:
 
-### PostgreSQL Schema & Alembic Migrations
+| Role | Responsibility | Outputs Produced |
+| :--- | :--- | :--- |
+| **Mastermind** | Strategic framing | Theme, event vision, key pillars, milestones, recommended categories, and commonly overlooked requirements (permits, power backup, weather contingency). |
+| **Workhorse** | Execution & allocations | Structured budget categories (preserving user-specified mandatory items), preparation tasks with durations, due dates, prerequisite links, and unverified vendor placeholders. |
+| **Devil's Advocate** | Critical review | Independent audit of budget shortfalls, missing mandatory constraints, tight vendor lead times, and schedule overlaps. Returns structured feedback and severity-ranked risks. |
 
-- **Baseline Schema (`000_initial_schema`)**: Idempotently creates the core tables (`events`, `budget_categories`, `expenses`, `tasks`, `task_dependencies`, `vendors`, `plan_versions`, `activity_records`) and PostgreSQL enum types on fresh databases.
-- **`users` Table & `events.user_id` (`001_users_and_ownership`)**: Creates `users` (`id`, unique `email`, `name`, `hashed_password`, timestamps) and binds each event to its owner (`FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE`) with an indexed `user_id` column.
-- **Repeatable Migrations**: Managed via **Alembic** (`backend/alembic/versions/`). Supports fresh PostgreSQL databases, legacy schemas, and SQLite local development/test runs.
+- **Bounded Revision Loop:** If Devil's Advocate flags `requires_revision` (e.g., a missing mandatory item or critical schedule gap), Workhorse revises the draft and Devil's Advocate re-audits, capped at `MAX_REVISION_ATTEMPTS = 2`.
+- **Groq + Deterministic Fallback:** When `GROQ_API_KEY` is configured, synthesis runs via the Groq SDK (supporting automatic fallback across configured Groq models and JSON validation). When `GROQ_API_KEY` is absent or unavailable, the backend executes a deterministic 3-stage template fallback and sets `is_ai_generated: false`, surfaced explicitly in the UI.
+- **Unverified Estimates:** AI-proposed budget splits and vendor notes are explicitly labeled as unverified estimates. Correctness of ceilings, mandatory spend protection, and task ordering is enforced deterministically by PlanForge rather than trusted from LLM text.
 
-## Deterministic constraint validation (internal `planforge` engine)
+---
 
-Orchestrix AI uses an internal Python constraint-validation module (`backend/app/planforge/`). Groq can interpret a planning request and return a structured proposal; the validation engine evaluates applicable budget and schedule conditions before that proposal is presented for acceptance.
+## PlanForge Deterministic Validation
 
-### Implemented checks
+`backend/app/planforge/` acts as the deterministic validation gate during event creation, `POST /api/v1/events/{event_id}/validate`, and replan preview/acceptance:
 
-| Area | What is checked |
-| --- | --- |
-| Budget allocations | Allocations are evaluated against the total budget. Mandatory and fixed items are preserved; variable allocations are scaled within the available amount. Infeasible mandatory/fixed requirements report a shortfall. |
-| Task scheduling | Task dependencies are ordered topologically. Circular dependencies, impossible task deadlines, and tasks that finish after the event date are reported as schedule conflicts (including on initial event creation). |
-| Existing financial exposure during replanning | The proposed budget must cover paid expenses and estimated costs for vendors in `booked` or `confirmed` status. Other vendor statuses, including `cancelled`, are excluded from active commitments. |
-| Revision acceptance | A preview marked infeasible cannot be accepted. Acceptance checks financial exposure again on the backend; event data is only updated for an accepted revision. |
+1. **Budget Validation & Allocation (`budget_engine.py`):**
+   - Uses Google OR-Tools `CP-SAT` (`ortools.sat.python.cp_model`) and deterministic scaling rules.
+   - Enforces a positive `total_budget`, preserves `is_mandatory` items, locks `is_fixed` costs against silent reductions, and respects optional `min_amount` / `max_amount` bounds.
+   - Detects shortfalls whenever mandatory + fixed requirements exceed the budget ceiling and blocks infeasible revisions.
+2. **Schedule & Dependency Validation (`scheduling_engine.py`):**
+   - Runs topological sorting across task `dependency_ids` to detect circular dependencies.
+   - Computes earliest feasible start/end windows from task durations (`duration_days`) and prerequisite chains.
+   - Flags `impossible_deadlines` (tasks whose earliest completion exceeds `due_date`) and tasks pushed past `event_date` as hard conflicts.
+3. **Financial Exposure Recheck During Replanning (`financial_service.py` & `replan_service.py`):**
+   - Computes live exposure as **paid expenses** plus estimated/committed quotes for vendors in `booked` or `confirmed` status (`cancelled` and unconfirmed vendors are excluded).
+   - Rejects replan previews below minimum financial exposure and re-runs this validation on `POST /api/v1/events/{event_id}/replan/accept` so database state never changes on an outdated or infeasible preview.
 
-**Guest-count limitation:** guest count can be included in a revision preview and applied when accepted, but Orchestrix AI does not currently validate guest count against venue capacity, catering limits, or another guest-count constraint. Passing the implemented checks is not a guarantee that every real-world event requirement is satisfied.
+---
 
-### Replanning workflow
-
-```mermaid
-flowchart LR
-    request["Organizer request"] --> proposal["Groq proposal or template fallback"]
-    proposal --> preview["Revision preview"]
-    preview --> plan_checks["Deterministic budget and schedule checks"]
-    preview --> finance_check["Paid expenses and active vendor commitments"]
-    plan_checks --> feasible{"All checks pass?"}
-    finance_check --> feasible
-    feasible -->|No| blocked["Show violations and block acceptance"]
-    feasible -->|Yes| choice["Organizer reviews the proposal"]
-    choice -->|Accept| recheck["Backend rechecks financial exposure"]
-    recheck --> saved["Save a new plan version"]
-    choice -->|Reject| unchanged["Keep the existing event plan"]
-```
-
-## How it works
-
-1. **Sign up or log in** to create an organizer profile.
-2. **Create an event** and enter its planning details.
-3. **Organize the plan** by managing tasks, dependencies, budget categories, expenses, vendors, and schedule.
-4. **Request a revision** in the AI Workspace, such as a budget or date change.
-5. **Review the preview** and the deterministic feasibility result.
-6. **Accept or reject** the proposal. Infeasible revisions are blocked; accepted revisions are saved as a new plan version.
-
-## System architecture
+## End-to-End Planning Workflow
 
 ```mermaid
 flowchart LR
-    organizer["Organizer"] --> frontend["React, TypeScript, and Vite"]
-    frontend -->|"/api/v1 REST API with JWT / Cookies"| backend["FastAPI"]
-    backend --> auth["Auth & Ownership Guard (PyJWT + bcrypt)"]
-    auth --> services["Application services"]
-    services -->|Optional plan generation| groq["Groq or template fallback"]
-    groq --> services
-    services --> validator["Constraint validator (app/planforge)"]
-    validator --> budget["Budget engine"]
-    validator --> schedule["Scheduling engine"]
-    budget --> validator
-    schedule --> validator
-    validator -->|Feasibility result| backend
-    services --> orm["SQLAlchemy + Alembic"]
-    orm --> database["SQLite locally or Neon PostgreSQL"]
+    U[Organizer Sign In] --> C[Event Planner]
+    C -->|Manual Mode| M[Empty Baseline Saved]
+    C -->|AI Draft Mode| P["POST /events/ai-draft<br/>Mastermind -> Workhorse -> Devil's Advocate"]
+    P --> V1[PlanForge Validation]
+    V1 --> R[Organizer Reviews & Edits Draft]
+    R -->|Accept| S["POST /events/ Saves v1"]
+    S --> W["Manage Dashboard, Tasks,<br/>Timeline, Budget & Vendors"]
+    W --> RP["AI Workspace: Request Change"]
+    RP --> PR["POST /replan/preview<br/>No DB Mutation"]
+    PR --> V2{"Feasible & Covers<br/>Financial Exposure?"}
+    V2 -->|No| BLK[Show Shortfall / Conflicts<br/>Acceptance Blocked]
+    V2 -->|Yes| ACC[Accept Preview]
+    ACC --> VER["POST /replan/accept<br/>Saves Immutable PlanVersion"]
 ```
 
-The frontend interacts with the `/api/v1` API using session cookies and in-memory tokens. FastAPI routes authenticate requests and verify event ownership before delegating to application services and SQLAlchemy models. Deterministic validation runs in the backend (`app/planforge`); Groq is an optional proposal-generation service, not the source of feasibility decisions.
+---
 
-## Technology
+## Screenshots
 
-| Layer | Technologies |
-| --- | --- |
-| Frontend | React 19, TypeScript, Vite, Tailwind CSS v4, React Router, Recharts, Lucide |
-| Backend | Python, FastAPI, Pydantic, SQLAlchemy |
-| Authentication & Security | PyJWT (HS256 tokens), bcrypt password hashing, HttpOnly/SameSite session cookies, backend ownership verification |
-| Planning | Internal `planforge` deterministic validators (proportional budget allocation & dependency/deadline analysis; `ortools` listed in dependencies) |
-| Database & Migrations | Neon PostgreSQL (production) through psycopg, SQLite (local development), Alembic schema migrations |
-| AI | Groq API using the official Python SDK; deterministic template fallback |
-| Testing | Pytest, FastAPI TestClient (93 backend tests) |
-| Deployment configuration | Vercel frontend, Render web service, Neon PostgreSQL — configured, requires provider secrets |
+Verified captures from the deployed application (`TechNova 27` sample plan and live editorial landing view):
 
-## Getting started
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <strong>Event Planner &amp; Submission State</strong><br>
+      <sub>Grouped inputs, inline validation, mandatory fixed expenses, and a single honest generating indicator.</sub>
+      <br><br>
+      <img src="docs/screenshots/event-planner.png" alt="Event Planner form during live draft generation" width="100%">
+    </td>
+    <td width="50%" valign="top">
+      <strong>Three-Agent Handoff Trace</strong><br>
+      <sub>Sequential Mastermind, Workhorse, and Devil's Advocate outputs with actionable review feedback.</sub>
+      <br><br>
+      <img src="docs/screenshots/agent-handoff-trace.png" alt="Sequential Mastermind, Workhorse, and Devil's Advocate execution trace" width="100%">
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <strong>Budget Summary, Categories &amp; Chart</strong><br>
+      <sub>Ceiling metrics, category table with constraint rules, donut visualization, and explicit text breakdown.</sub>
+      <br><br>
+      <img src="docs/screenshots/budget-management.png" alt="Budget summary, categories table, and allocation chart with text breakdown" width="100%">
+    </td>
+    <td width="50%" valign="top">
+      <strong>Task Management &amp; Dependencies</strong><br>
+      <sub>Filterable checklist tracking priority badges, milestones, due dates, durations, and inline status changes.</sub>
+      <br><br>
+      <img src="docs/screenshots/task-checklist.png" alt="Tasks checklist with priorities, milestones, and status selectors" width="100%">
+    </td>
+  </tr>
+  <tr>
+    <td colspan="2" valign="top">
+      <strong>Vendor Directory</strong><br>
+      <sub>Comparable directory with category, estimated/actual quotes, inline booking status dropdowns, contacts, and edit/delete actions.</sub>
+      <br><br>
+      <img src="docs/screenshots/vendor-directory.png" alt="Vendor directory table showing categories, quotes, booking statuses, and actions" width="100%">
+    </td>
+  </tr>
+</table>
+
+---
+
+## System Architecture
+
+```mermaid
+flowchart TB
+    Client["React 19 + TypeScript + Vite SPA<br/>Tailwind CSS v4, React Router, Recharts"] -->|"/api/v1 REST + HttpOnly Cookie / Bearer JWT"| FastAPI["FastAPI Backend"]
+
+    FastAPI --> AuthGuard["Auth & Ownership Guard<br/>PyJWT HS256 + bcrypt + get_user_event_or_404"]
+    AuthGuard --> Services["Services Layer<br/>event_service, replan_service, financial_service"]
+
+    Services --> Orchestrator["agent_orchestrator<br/>Groq LLM or 3-Stage Fallback"]
+    Services --> PlanForge["PlanForge Validator"]
+    PlanForge --> BudgetEngine["BudgetConstraintEngine<br/>OR-Tools CP-SAT + Fixed/Mandatory Rules"]
+    PlanForge --> ScheduleEngine["SchedulingConstraintEngine<br/>Kahn Topological Sort + Deadline Checks"]
+
+    Services --> ORM["SQLAlchemy 2.0 + Alembic Migrations"]
+    ORM --> DB["SQLite (Local Dev) / PostgreSQL (Production)"]
+```
+
+---
+
+## Technology Stack
+
+| Layer | Technologies Used |
+| :--- | :--- |
+| **Frontend** | React 19, TypeScript 6, Vite 8, Tailwind CSS v4, `@ui-sdk/react` / `@ui-sdk/core`, React Router DOM v7, Recharts 3, Framer Motion, Lucide Icons, Oxlint |
+| **Backend** | Python 3.12 (`3.10+` compatible), FastAPI `0.115.5`, Uvicorn, Pydantic v2 & `pydantic-settings`, SQLAlchemy `2.0`, Alembic `1.14`, PyJWT, bcrypt, `httpx` |
+| **AI & Constraint Solver** | Groq Python SDK (`meta-llama/llama-4-scout-17b-16e-instruct` default with configured fallback models), deterministic template fallback, Google OR-Tools `9.12` (`cp_model`), Kahn topological scheduling |
+| **Database & Hosting** | PostgreSQL (`psycopg[binary]`, Neon/Supabase compatible) in production, SQLite for local development, Vercel (frontend / optional serverless API), Render (FastAPI web service) |
+
+---
+
+## Repository Structure
+
+```text
+Orchestrix/
+├── api/
+│   └── index.py                     # Optional Vercel serverless ASGI wrapper
+├── backend/
+│   ├── alembic/                     # Database migrations (000..002)
+│   ├── app/
+│   │   ├── api/                     # FastAPI routers: auth, events, budget, tasks, vendors, replan
+│   │   ├── core/                    # Password hashing, JWT helpers, ownership checks
+│   │   ├── models/                  # SQLAlchemy models (User, Event, Budget, Task, Vendor, Plan)
+│   │   ├── planforge/               # BudgetConstraintEngine, SchedulingConstraintEngine, Validator
+│   │   ├── schemas/                 # Pydantic request/response schemas
+│   │   ├── services/                # Event, financial, Groq/fallback, orchestrator, replan logic
+│   │   ├── config.py                # Environment settings
+│   │   ├── database.py              # Engine/session setup & PostgreSQL URL normalization
+│   │   └── main.py                  # FastAPI app initialization & /api/health
+│   ├── tests/                       # Pytest test modules (auth, api, planforge, agents, deployment)
+│   ├── alembic.ini
+│   ├── pyproject.toml
+│   └── requirements.txt
+├── docs/
+│   └── screenshots/                 # Curated product screenshots used in README
+├── frontend/
+│   ├── public/                      # Favicon and static landing imagery
+│   ├── src/
+│   │   ├── api/                     # Fetch client & TypeScript contracts
+│   │   ├── components/              # Shared app shell, 8-bit primitives, EventPlannerFlow, AgentWorkflowPanel
+│   │   ├── context/                 # AuthContext & AppContext
+│   │   ├── data/                    # Shared container constants & landing copy
+│   │   ├── pages/                   # Landing, Login, Signup, Dashboard, MyEvents, Planner,
+│   │   │                            # AIWorkspace, Budget, Tasks, Timeline, Vendors, Settings, NotFound
+│   │   ├── App.tsx                  # Route definitions & ProtectedRoute guard
+│   │   └── index.css                # Tailwind v4 & retro token styles
+│   ├── .env.example
+│   ├── package.json
+│   ├── vercel.json
+│   └── vite.config.ts               # Local /api -> http://localhost:8000 proxy
+├── .env.example                     # Root environment variable template
+├── .gitignore
+├── .python-version                  # 3.12.8
+├── .vercelignore
+├── README.md
+├── render.yaml                      # Render backend deployment blueprint
+├── requirements.txt                 # Root Python deps for single-repo Vercel builds
+└── vercel.json                      # Root full-stack Vercel routing config
+```
+
+---
+
+## Local Setup
 
 ### Prerequisites
 
-- Python 3.10 or newer (Python 3.12 recommended for OR-Tools compatibility)
-- Node.js 20.19+ or 22.12+ and npm (Vite 8-compatible versions)
+- **Python 3.12** recommended (matches `.python-version`; `3.10+` supported, OR-Tools wheels target standard CPython releases)
+- **Node.js 20.19+ or 22.12+** and **npm**
 
 ### 1. Clone the repository
 
@@ -155,180 +271,177 @@ git clone https://github.com/saurabhkun/Orchestrix.git
 cd Orchestrix
 ```
 
-### 2. Set up the backend
+### 2. Backend setup
 
-Create and activate a virtual environment, then install the backend requirements:
+Create a virtual environment inside `backend/`, install dependencies, and prepare your `.env` file:
 
-```bash
-cd backend
-python -m venv .venv
-```
-
-PowerShell:
+**Windows (PowerShell):**
 
 ```powershell
+cd backend
+python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install -r requirements.txt
 Copy-Item ..\.env.example .env
 ```
 
-macOS/Linux:
+**macOS / Linux:**
 
 ```bash
+cd backend
+python -m venv .venv
 source .venv/bin/activate
 python -m pip install -r requirements.txt
 cp ../.env.example .env
 ```
 
-Edit `backend/.env` to configure your environment variables:
+Apply Alembic migrations from `backend/`:
+
+```bash
+alembic upgrade head
+```
+
+> If `alembic` is invoked without activating a virtualenv containing `alembic`, ensure `backend/.venv` is active so Python resolves the installed `alembic` CLI rather than the local `backend/alembic/` migration folder.
+
+### 3. Frontend setup
+
+In a second terminal from the repository root:
+
+```bash
+cd frontend
+npm ci
+```
+
+---
+
+## Environment Variables
+
+Configure `backend/.env` using placeholder values below (never commit `.env` files or real credentials):
 
 ```dotenv
+# Optional: Leave blank to use the built-in 3-stage deterministic template fallback
 GROQ_API_KEY=your_groq_api_key_here
-DATABASE_URL=sqlite:///./orchestrix.db
-CORS_ORIGINS=http://localhost:5173,http://localhost:3000
 
-# Authentication and security configuration
-JWT_SECRET_KEY=your_secure_random_jwt_secret_here
+# Legacy optional placeholder kept in .env.example
+GEMINI_API_KEY=your_gemini_api_key_here
+
+# Local SQLite database (or PostgreSQL connection string)
+DATABASE_URL=sqlite:///./orchestrix.db
+
+# Comma-separated frontend origins allowed for credentialed CORS requests
+CORS_ORIGINS=http://localhost:5173,http://127.0.0.1:5173
+
+# Authentication & cookie settings
+JWT_SECRET_KEY=replace_with_a_strong_random_secret_for_local_or_prod
 JWT_ALGORITHM=HS256
 ACCESS_TOKEN_EXPIRE_MINUTES=1440
 COOKIE_SECURE=false
 COOKIE_SAMESITE=lax
 ```
 
-These values are local-development examples. Do not commit `.env` files, real API keys, JWT secrets, or production database credentials. Deployed environments should use a strong, unique `JWT_SECRET_KEY` rather than the development default.
+For `frontend/`, leave `VITE_API_URL` unset (or copy `frontend/.env.example` to `frontend/.env` with `VITE_API_URL=` blank) during local development so Vite proxies `/api` requests directly to `http://localhost:8000`. Set `VITE_API_URL` to the backend origin URL only when serving the frontend and backend from different origins.
 
-Apply database migrations:
+---
+
+## Running & Verification
+
+### Start the servers locally
+
+1. **Backend** (from `backend/` with `.venv` active):
+
+   ```bash
+   python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
+   ```
+
+   - Interactive OpenAPI docs: <http://127.0.0.1:8000/api/docs>
+   - Health endpoint: <http://127.0.0.1:8000/api/health>
+
+2. **Frontend** (from `frontend/`):
+
+   ```bash
+   npm run dev
+   ```
+
+   - App URL: <http://localhost:5173>
+
+### Verification commands
+
+From `frontend/`:
 
 ```bash
-alembic upgrade head
+npm run lint    # Runs oxlint across frontend/src
+npm run build   # Runs TypeScript project check (tsc -b) + Vite production bundle
 ```
 
-This applies the Alembic migrations (`000_initial_schema` and `001_users_and_ownership`) to initialize all tables, including `users` and the `events.user_id` foreign key. The backend defaults to SQLite (`backend/orchestrix.db`) when run locally. If `GROQ_API_KEY` is not configured, planning uses the deterministic fallback templates. Never commit `.env` or real credentials.
-
-Start the API from `backend/`:
-
-```bash
-python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
-```
-
-- API documentation: <http://localhost:8000/api/docs>
-- Health check: <http://localhost:8000/api/health>
-
-### 3. Set up the frontend
-
-In a second terminal, from the repository root:
-
-```bash
-cd frontend
-npm ci
-npm run dev
-```
-
-Open <http://localhost:5173>. For local development, leave `VITE_API_URL` unset or blank; Vite's existing `/api` proxy targets the local backend. For a separate backend origin, set `VITE_API_URL` to the origin only; the client appends `/api/v1`.
-
-## Testing and reliability
-
-Run the backend automated tests from `backend/`:
+From `backend/` (inside activated `.venv`):
 
 ```bash
 python -m pytest tests/ -q
 ```
 
-The test suite covers:
-- `backend/tests/test_auth.py` — user registration, login, logout, password hashing, unauthenticated 401s, cross-user 404s, and legacy NULL event hiding
-- `backend/tests/test_api.py` — authenticated event CRUD, tasks, budget allocations, line-item expenses, vendor checklist, replan constraints, and initial task schedule validation
-- `backend/tests/test_planforge.py` — budget constraints, dependency topological sorting, and financial exposure rechecks
-- `backend/tests/test_deployment_config.py` — `render.yaml` structure, Alembic migrations, CORS origin normalization, and database URL compatibility
+---
 
-Run the frontend TypeScript check and production bundle from `frontend/`:
+## API Reference
 
-```bash
-npm run build
-```
+All workspace API endpoints live under `/api/v1` and require an authenticated user session (`access_token` cookie or `Authorization: Bearer <token>` header), except `/auth/*`, `/`, and `/api/health`.
 
-Event and task API methods use TypeScript request and response types to catch data-shape mismatches during development. Event loading reports failures separately from an empty event list and preserves previously loaded events when a refresh fails for the same signed-in user.
+| Domain | Method & Path | Purpose |
+| :--- | :--- | :--- |
+| **Health** | `GET /api/health` | Service status, database driver (`sqlite`/`postgresql`), Groq availability, PlanForge active status |
+| **Auth** | `POST /api/v1/auth/register` | Create user account (`bcrypt`), issue JWT & `HttpOnly` cookie |
+| **Auth** | `POST /api/v1/auth/login` | Authenticate credentials and start session |
+| **Auth** | `POST /api/v1/auth/logout` | Clear session cookie |
+| **Auth** | `GET /api/v1/auth/me` | Fetch authenticated user profile |
+| **Events** | `POST /api/v1/events/ai-draft` | Generate editable three-agent draft plan (no DB write) |
+| **Events** | `GET`, `POST /api/v1/events/` | List owned events or create a manual/AI event baseline |
+| **Events** | `GET`, `PUT`, `DELETE /api/v1/events/{event_id}` | Fetch summary, update metadata/notes, or cascade-delete event |
+| **Events** | `POST /api/v1/events/{event_id}/validate` | Run live PlanForge budget & schedule validation |
+| **Events** | `GET /api/v1/events/{event_id}/plan-details` | Retrieve saved workflow trace, validation snapshot, and notices |
+| **Budget** | `GET /api/v1/events/{event_id}/budget/` | Get ceiling, allocation, actual spend, commitments, and categories |
+| **Budget** | `POST /api/v1/events/{event_id}/budget/categories` | Add budget category (supports `PUT` / `DELETE` by ID) |
+| **Budget** | `GET`, `POST /api/v1/events/{event_id}/budget/expenses` | List or create line-item expenses (supports `PUT` / `DELETE` by ID) |
+| **Tasks** | `GET`, `POST /api/v1/events/{event_id}/tasks/` | List or create tasks with deadlines, duration, milestones, and dependencies |
+| **Tasks** | `PUT`, `PATCH /status`, `DELETE /api/v1/events/{event_id}/tasks/{task_id}` | Update task attributes, toggle status, or delete task |
+| **Vendors** | `GET`, `POST /api/v1/events/{event_id}/vendors/` | List or create vendor entries |
+| **Vendors** | `PUT`, `DELETE /api/v1/events/{event_id}/vendors/{vendor_id}` | Edit vendor quote/contact/status or delete vendor |
+| **Replan** | `POST /api/v1/events/{event_id}/replan/preview` | Preview budget/date/guest change without modifying stored event data |
+| **Replan** | `POST /api/v1/events/{event_id}/replan/accept` | Re-verify financial exposure and commit preview as a new `PlanVersion` |
+| **Replan** | `GET /api/v1/events/{event_id}/replan/history` | List saved plan versions and summaries |
 
-## Deployment configuration
+---
 
-### Option A: Single-click Full-Stack Vercel Deployment (Recommended)
+## Deployment
 
-The repository root is pre-configured for full-stack deployment on **Vercel** (React SPA + FastAPI serverless API under `/api/*`):
+Orchestrix AI currently runs a split deployment with **Vercel** (frontend) and **Render** (FastAPI backend), while also supporting single-repo Vercel serverless hosting:
 
-- [vercel.json](./vercel.json) builds `frontend/dist` and rewrites `/api/:path*` to [api/index.py](./api/index.py) and client-side routes to `/index.html`.
-- [requirements.txt](./requirements.txt) provides the serverless Python runtime dependencies at the repository root.
-- Pending replan preview tokens are persisted in the database (`replan_previews`) so previews survive serverless cold starts across instances.
+- **Split Deployment (Current Production Setup):**
+  - **Frontend (`frontend/vercel.json`):** Deploy `frontend/` as the Vercel root directory with SPA fallback rewrites (`/* -> /index.html`) and `VITE_API_URL=https://orchestrix-api-5wfl.onrender.com`.
+  - **Backend (`render.yaml`):** Deploy `backend/` on Render Python `3.12.8`, running `alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port $PORT`, with `DATABASE_URL` (PostgreSQL), `JWT_SECRET_KEY`, `CORS_ORIGINS`, `COOKIE_SECURE="true"`, `COOKIE_SAMESITE="none"`, and optional `GROQ_API_KEY`.
+- **Single-Repo Full-Stack Vercel Alternative (`vercel.json` + `api/index.py` + `requirements.txt`):**
+  - Builds `frontend/dist` and routes `/api/*` requests to `api/index.py`. Replan preview tokens are stored in `replan_previews` (migration `002_add_replan_previews`) so previews survive serverless cold starts.
 
-Import the repository root in Vercel and configure these environment variables:
+---
 
-- `DATABASE_URL`: PostgreSQL connection string (e.g. Neon or Supabase). PostgreSQL URLs are normalized to use `psycopg` with `pool_pre_ping=True`. *(If omitted on Vercel, SQLite falls back to ephemeral `/tmp/orchestrix.db` storage.)*
-- `GROQ_API_KEY`: Your Groq API key (optional; deterministic fallback runs cleanly when unset).
-- `JWT_SECRET_KEY`: Strong random signing secret for JWT tokens.
-- `VITE_API_URL`: Leave unset (blank) so the frontend talks same-origin to `/api/...`.
+## Known Limitations
 
-Vercel preview and production URLs (`VERCEL_URL`, `VERCEL_BRANCH_URL`, `VERCEL_PROJECT_PRODUCTION_URL`) and `COOKIE_SECURE=true` are applied automatically when running on Vercel.
+- **Guest Count Validation:** Changes to guest count can be previewed and applied, but PlanForge does not currently validate guest headcounts against physical venue capacity or per-plate catering constraints.
+- **Manual Vendor Tracking:** The Vendors view is an organizer-maintained checklist; automated vendor discovery, live pricing quotes, and online vendor payments are not implemented.
+- **Unverified AI Estimates:** Model-generated budget breakdowns and vendor category notes are starting estimates only, not verified real-world quotes.
+- **Serverless SQLite Fallback:** Running the Vercel serverless configuration without an external PostgreSQL `DATABASE_URL` falls back to `/tmp/orchestrix.db`, which is ephemeral across serverless instances.
+- **No Password Reset Flow Yet:** Auth supports registration, login, logout, and `/me`; email-based password reset is not yet implemented.
 
-### Option B: Split Deployment (Vercel Frontend + Render Backend)
+---
 
-Deployment configuration is also provided for splitting the frontend onto Vercel and the FastAPI backend onto a **Render Free Web Service** with **Neon PostgreSQL**:
+## Future Improvements
 
-- `frontend/vercel.json` provides single-page-app route fallback. Configure Vercel with `frontend` as the project root and set `VITE_API_URL` to the Render service origin.
-- `render.yaml` defines the backend root, build/start commands (`alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port $PORT`), free plan, health check (`/api/health`), and environment variables:
-  - `PYTHON_VERSION`: Explicitly set to `3.12.8` for OR-Tools compatibility.
-  - `DATABASE_URL`: Connection string for the configured PostgreSQL database.
-  - `JWT_SECRET_KEY`: JWT signing key generated automatically on Render (`generateValue: true`).
-  - `COOKIE_SECURE`: Configured to `"true"` for production HTTPS.
-  - `COOKIE_SAMESITE`: Configured to `"none"` to support cross-site session cookies between Vercel and Render.
-  - `CORS_ORIGINS`: Allowed frontend origins with credential support.
+- Email-based password reset (`forgot-password` and expiring single-use reset tokens)
+- Per-guest catering and venue capacity checks inside PlanForge
+- Exportable event summaries (CSV / PDF budget and timeline packs)
+- Live backend/database quote attachments on vendor records
 
-See [Vercel root configuration](./vercel.json), [Vercel frontend configuration](./frontend/vercel.json), [Render configuration](./render.yaml), and the environment templates [`.env.example`](./.env.example) and [`frontend/.env.example`](./frontend/.env.example).
+---
 
-## Project structure
+## Contributors & Acknowledgements
 
-```text
-Orchestrix/
-├── api/
-│   └── index.py                 # Vercel FastAPI serverless entrypoint
-├── backend/
-│   ├── alembic/                 # Database migration scripts
-│   │   └── versions/            # 000_initial_schema, 001_add_users_and_event_user_id, 002_add_replan_previews
-│   ├── app/
-│   │   ├── api/                 # Auth, events, budget, tasks, vendors, replanning
-│   │   ├── core/                # JWT utilities, bcrypt security, auth dependencies
-│   │   ├── models/              # User, Event, Task, Budget, Vendor, Plan
-│   │   ├── planforge/           # Internal budget, scheduling, unified validation engine
-│   │   ├── schemas/             # User, Event, Task, Budget, Vendor schemas
-│   │   ├── services/            # Event, financial, and AI/replan services
-│   │   ├── config.py
-│   │   ├── database.py
-│   │   └── main.py
-│   ├── tests/                   # 96 tests (test_agents, test_auth, test_api, test_planforge, etc.)
-│   ├── alembic.ini
-│   └── requirements.txt
-├── docs/
-│   └── images/                  # Baseline workspace UI screenshots
-├── frontend/
-│   ├── src/
-│   │   ├── api/                 # API client with credentials & Bearer fallback
-│   │   ├── components/          # AuthModal, Topbar, layout components
-│   │   ├── context/             # AuthContext, AppContext
-│   │   └── pages/               # Landing, dashboard, events, tasks, budget,
-│   │                            # timeline, vendors, AI Workspace, settings
-│   ├── .env.example
-│   └── vercel.json
-├── .env.example
-├── README.md
-└── render.yaml
-```
-
-## Limitations and next steps
-
-- Guest-count revisions are supported, but guest counts are not checked against venue capacity or catering constraints.
-- Vendor management is a manual checklist; discovery, ranking, booking, and vendor recommendations are not implemented.
-- When deployed on Vercel without an external `DATABASE_URL`, SQLite falls back to `/tmp/orchestrix.db` (ephemeral across cold starts); configure Neon or Supabase PostgreSQL for persistent storage.
-- Event creation and natural-language replanning both run the three-agent pipeline (`Mastermind` → `Workhorse` → `Devil's Advocate`, max 2 revisions) via Groq with deterministic 3-stage fallback and authoritative PlanForge validation.
-- Vercel/Render/Neon deployment is configured but still needs provider setup and credentials.
-
-## Acknowledgements
-
-- Built upon the open-source [Aventra](https://github.com/sruthi-r-22/aventra) event-planning codebase (including its `app/planforge` deterministic constraint-validation module), extended with Orchestrix AI branding, three-agent orchestration, workflow visibility, and validation/migration updates.
-- Built with the open-source communities behind React, FastAPI, SQLAlchemy, Alembic, Google OR-Tools, and Groq.
+- **Creator & Maintainer:** [@saurabhkun](https://github.com/saurabhkun)
+- **Built With:** React, FastAPI, SQLAlchemy, Alembic, Google OR-Tools, Groq, Tailwind CSS, and Recharts.

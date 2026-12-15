@@ -1,4 +1,4 @@
-"""Initial core schema for Aventra events, budgets, tasks, vendors, and plans
+"""Initial core schema for Orchestrix AI events, budgets, tasks, vendors, and plans
 
 Revision ID: 000_initial_schema
 Revises:
