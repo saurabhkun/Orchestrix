@@ -11,7 +11,7 @@ class Settings(BaseSettings):
 
     # Groq
     groq_api_key: str = ""
-    groq_model: str = "meta-llama/llama-4-scout-17b-16e-instruct"
+    groq_model: str = "llama-3.3-70b-versatile"
 
     # Google Maps Platform (Places API New)
     google_maps_api_key: str = ""

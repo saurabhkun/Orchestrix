@@ -43,6 +43,9 @@ class GooglePlaceResult(BaseModel):
     category: Optional[str] = None
     coordinates: Optional[CoordinatesOut] = None
     google_maps_uri: Optional[str] = None
+    national_phone: Optional[str] = None
+    international_phone: Optional[str] = None
+    website_uri: Optional[str] = None
     rating: Optional[float] = None
     review_count: Optional[int] = None
 

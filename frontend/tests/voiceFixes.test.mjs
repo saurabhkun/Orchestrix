@@ -41,7 +41,7 @@ function loadPcmProcessor(mockSampleRate) {
 }
 
 test('PcmCaptureProcessor preserves fractional phase without cumulative drift at 48kHz and 44.1kHz', () => {
-  // 48kHz -> 16kHz: 300 blocks * 128 samples = 38,400 input samples => exact 12,800 output samples (25 * 512)
+  // 48kHz -> 16kHz: 300 blocks * 128 samples = 38,400 input samples => exact 12,800 output samples (40 * 320)
   const proc48 = loadPcmProcessor(48000);
   const block = new Float32Array(128).fill(0.25);
   for (let b = 0; b < 300; b++) {
@@ -49,7 +49,7 @@ test('PcmCaptureProcessor preserves fractional phase without cumulative drift at
   }
   const emitted48 = proc48.postedBuffers.reduce((sum, arr) => sum + arr.length, 0);
   assert.equal(emitted48 + proc48.instance._buffer.length, 12800);
-  assert.equal(proc48.postedBuffers.length, 25);
+  assert.equal(proc48.postedBuffers.length, 40);
 
   // 44.1kHz -> 16kHz: 1000 blocks * 128 samples = 128,000 input samples => ~46,439.9 output samples
   const proc44 = loadPcmProcessor(44100);

@@ -381,3 +381,35 @@ def test_groq_service_falls_back_across_models_on_not_found(monkeypatch):
     assert res == {"ok": True}
     assert attempted[0] == "retired-model-id"
     assert len(attempted) == 2
+
+
+def test_groq_service_falls_back_on_bad_request_error(monkeypatch):
+    import types
+    import httpx
+    import groq as groq_sdk
+
+    attempted = []
+
+    class DummyCompletions:
+        def create(self, *, model, **kwargs):
+            attempted.append(model)
+            if model == "meta-llama/llama-4-scout-17b-16e-instruct":
+                req = httpx.Request("POST", "https://api.groq.com/openai/v1/chat/completions")
+                raise groq_sdk.BadRequestError(
+                    "Model decommissioned",
+                    response=httpx.Response(400, request=req),
+                    body={"error": {"code": "model_decommissioned", "message": "Deprecated"}},
+                )
+            msg = types.SimpleNamespace(content='{"ok": true}')
+            return types.SimpleNamespace(choices=[types.SimpleNamespace(message=msg)])
+
+    fake_client = types.SimpleNamespace(chat=types.SimpleNamespace(completions=DummyCompletions()))
+    monkeypatch.setattr(groq_service, "_client", fake_client)
+    monkeypatch.setattr(groq_service, "_available", True)
+    from app.config import settings
+    monkeypatch.setattr(settings, "groq_model", "meta-llama/llama-4-scout-17b-16e-instruct")
+
+    res = groq_service.chat_json([{"role": "user", "content": "hi"}], label="test_bad_request_fallback")
+    assert res == {"ok": True}
+    assert attempted[0] == "meta-llama/llama-4-scout-17b-16e-instruct"
+    assert attempted[1] == "llama-3.3-70b-versatile"

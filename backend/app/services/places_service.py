@@ -38,6 +38,9 @@ BASE_DETAIL_FIELDS = (
     "location",
     "primaryTypeDisplayName",
     "googleMapsUri",
+    "nationalPhoneNumber",
+    "internationalPhoneNumber",
+    "websiteUri",
 )
 RATING_DETAIL_FIELDS = (
     "rating",
@@ -45,7 +48,7 @@ RATING_DETAIL_FIELDS = (
 )
 
 DEFAULT_TIMEOUT_SECONDS = 10.0
-HYDRATION_CACHE_TTL_SECONDS = 60.0
+HYDRATION_CACHE_TTL_SECONDS = 300.0
 RATE_LIMIT_MAX_REQUESTS = 15
 RATE_LIMIT_WINDOW_SECONDS = 60.0
 
@@ -169,6 +172,9 @@ def _normalize_place(raw: Dict[str, Any], include_rating: bool) -> Dict[str, Any
         "category": category,
         "coordinates": coordinates,
         "google_maps_uri": raw.get("googleMapsUri"),
+        "national_phone": raw.get("nationalPhoneNumber"),
+        "international_phone": raw.get("internationalPhoneNumber"),
+        "website_uri": raw.get("websiteUri"),
     }
 
     if include_rating:

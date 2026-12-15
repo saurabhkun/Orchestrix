@@ -11,6 +11,7 @@ from app.models.plan import ActivityRecord
 from app.models.user import User
 from app.models.vendor import Vendor
 from app.schemas.vendor import (
+    GooglePlaceResult,
     VendorCreate,
     VendorResponse,
     VendorSearchRequest,
@@ -19,8 +20,10 @@ from app.schemas.vendor import (
 )
 from app.services.places_service import (
     PlacesServiceError,
+    get_place_details,
     hydrate_places_map,
     search_places,
+    search_rate_limiter,
 )
 
 router = APIRouter(prefix="/events/{event_id}/vendors", tags=["vendors"])
@@ -88,6 +91,33 @@ def search_google_vendors_v1(
 ):
     """Versioned alias for Google Places vendor search."""
     return _perform_vendor_search(payload, current_user)
+
+
+def _fetch_place_details_response(place_id: str, current_user: User) -> GooglePlaceResult:
+    try:
+        search_rate_limiter.check_and_record(f"details:{current_user.id}")
+        details = get_place_details(place_id)
+        return GooglePlaceResult(**details)
+    except PlacesServiceError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.message) from None
+
+
+@search_router.get("/api/vendors/places/{place_id}", response_model=GooglePlaceResult)
+def get_google_place_details(
+    place_id: str,
+    current_user: User = Depends(get_current_user),
+):
+    """Lazy-fetch Enterprise contact details (phone, website) for one selected Place ID."""
+    return _fetch_place_details_response(place_id, current_user)
+
+
+@search_router.get("/api/v1/vendors/places/{place_id}", response_model=GooglePlaceResult, include_in_schema=False)
+def get_google_place_details_v1(
+    place_id: str,
+    current_user: User = Depends(get_current_user),
+):
+    """Versioned alias for lazy Place Details lookup."""
+    return _fetch_place_details_response(place_id, current_user)
 
 
 @router.get("/", response_model=List[VendorResponse])

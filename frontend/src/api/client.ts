@@ -137,6 +137,10 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(data),
     }),
+  getPlaceDetails: (placeId: string) =>
+    request<import('./types').GooglePlaceResult>(
+      `/api/vendors/places/${encodeURIComponent(placeId)}`
+    ),
   listVendors: (eventId: string) => request<import('./types').VendorItem[]>(`/events/${eventId}/vendors/`),
   createVendor: (eventId: string, data: Record<string, unknown>) =>
     request<import('./types').VendorItem>(`/events/${eventId}/vendors/`, { method: 'POST', body: JSON.stringify(data) }),

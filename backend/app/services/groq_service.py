@@ -34,10 +34,10 @@ _MAX_RETRIES = 1
 _RETRY_BASE_DELAY = 1.0
 _REQUEST_TIMEOUT = 15.0
 _FALLBACK_GROQ_MODELS = (
-    "meta-llama/llama-4-scout-17b-16e-instruct",
-    "openai/gpt-oss-20b",
-    "llama-3.1-8b-instant",
+    "llama-3.3-70b-versatile",
     "openai/gpt-oss-120b",
+    "llama-3.1-8b-instant",
+    "openai/gpt-oss-20b",
 )
 
 
@@ -131,6 +131,17 @@ class GroqService:
                     logger.warning(
                         "%s: Groq model '%s' returned 404 NotFoundError; trying next fallback model.",
                         label, model_name,
+                    )
+                    last_exc = exc
+                    break
+                except groq_sdk.BadRequestError as exc:
+                    err_body = getattr(exc, "body", None)
+                    err_info = err_body.get("error", {}) if isinstance(err_body, dict) else {}
+                    err_code = err_info.get("code") or "bad_request"
+                    err_msg = str(err_info.get("message") or exc)[:180]
+                    logger.warning(
+                        "%s: Groq BadRequestError (400) on model '%s' (code=%s, detail=%s); trying next fallback model.",
+                        label, model_name, err_code, err_msg,
                     )
                     last_exc = exc
                     break
@@ -528,7 +539,8 @@ Be concise and helpful. No jargon. Do NOT wrap text in JSON — just plain text.
                         timeout=_REQUEST_TIMEOUT,
                     )
                     return (response.choices[0].message.content or "").strip()
-                except groq_sdk.NotFoundError:
+                except (groq_sdk.NotFoundError, groq_sdk.BadRequestError) as exc:
+                    logger.warning("Groq explanation model '%s' failed (%s); trying next model.", model_name, type(exc).__name__)
                     continue
             return self._fallback_explain_violation(violation_details)
         except Exception as exc:

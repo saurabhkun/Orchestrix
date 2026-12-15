@@ -105,7 +105,7 @@ export function useGeminiLiveVoice({
     source.connect(ctx.destination);
 
     const now = ctx.currentTime;
-    const startAt = Math.max(now + 0.02, nextPlayTimeRef.current);
+    const startAt = Math.max(now + 0.008, nextPlayTimeRef.current);
     source.start(startAt);
     nextPlayTimeRef.current = startAt + buffer.duration;
 
@@ -224,6 +224,8 @@ export function useGeminiLiveVoice({
 
       const wsUrl = `${tokenData.ws_url}?access_token=${encodeURIComponent(tokenData.token)}`;
       const ws = new WebSocket(wsUrl);
+      ws.binaryType = 'arraybuffer';
+      const decoder = new TextDecoder();
       wsRef.current = ws;
       let setupReady = false;
 
@@ -249,11 +251,14 @@ export function useGeminiLiveVoice({
         );
       };
 
-      ws.onmessage = async (event) => {
+      ws.onmessage = (event) => {
         const rawText =
           typeof event.data === 'string'
             ? event.data
-            : await (event.data as Blob).text();
+            : event.data instanceof ArrayBuffer
+              ? decoder.decode(event.data)
+              : '';
+        if (!rawText) return;
         let msg: Record<string, any>;
         try {
           msg = JSON.parse(rawText);

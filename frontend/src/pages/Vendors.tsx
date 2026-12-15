@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ExternalLink, MapPin, Pencil, Plus, Search, Trash2 } from 'lucide-react';
+import { ExternalLink, Globe, MapPin, Pencil, Phone, Plus, Search, Trash2 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import api from '../api/client';
 import type { GooglePlaceResult, VendorItem } from '../api/types';
@@ -61,6 +61,19 @@ function getVendorDisplayName(vendor: VendorRow): string {
   return vendor.vendor_name || 'Vendor unassigned';
 }
 
+function toSafeHttpUrl(raw?: string | null): string | null {
+  if (!raw) return null;
+  const trimmed = raw.trim();
+  if (/^https?:\/\//i.test(trimmed)) return trimmed;
+  return null;
+}
+
+function toTelHref(phone?: string | null): string | null {
+  if (!phone) return null;
+  const cleaned = phone.replace(/[^\d+]/g, '');
+  return cleaned ? `tel:${cleaned}` : null;
+}
+
 export default function Vendors() {
   const { activeEvent, activeEventId, events, setActiveEventId, refreshActiveEvent } = useApp();
   const { showToast } = useToast();
@@ -83,6 +96,9 @@ export default function Vendors() {
   const [lastSearchedLabel, setLastSearchedLabel] = useState('');
   const [searchResults, setSearchResults] = useState<GooglePlaceResult[]>([]);
   const [targetEventPlaceIds, setTargetEventPlaceIds] = useState<Set<string>>(new Set());
+  const [placeDetailsById, setPlaceDetailsById] = useState<Record<string, GooglePlaceResult>>({});
+  const [loadingPlaceIds, setLoadingPlaceIds] = useState<Record<string, boolean>>({});
+  const [placeDetailsErrorById, setPlaceDetailsErrorById] = useState<Record<string, string>>({});
 
   // Assign discovered Google business dialog state
   const [assignPlace, setAssignPlace] = useState<GooglePlaceResult | null>(null);
@@ -322,15 +338,43 @@ export default function Vendors() {
     await runGoogleSearch();
   };
 
+  const loadPlaceContactDetails = async (placeId: string) => {
+    if (placeDetailsById[placeId] || loadingPlaceIds[placeId]) return;
+    setLoadingPlaceIds((prev) => ({ ...prev, [placeId]: true }));
+    setPlaceDetailsErrorById((prev) => {
+      if (!prev[placeId]) return prev;
+      const next = { ...prev };
+      delete next[placeId];
+      return next;
+    });
+    try {
+      const details = await api.getPlaceDetails(placeId);
+      setPlaceDetailsById((prev) => ({ ...prev, [placeId]: details }));
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Could not load contact details.';
+      setPlaceDetailsErrorById((prev) => ({ ...prev, [placeId]: msg }));
+    } finally {
+      setLoadingPlaceIds((prev) => {
+        const next = { ...prev };
+        delete next[placeId];
+        return next;
+      });
+    }
+  };
+
   const openAssignDialog = (place: GooglePlaceResult) => {
     const resolvedEventId = targetEventId || activeEventId || events[0]?.id || '';
-    setAssignPlace(place);
+    const hydratedPlace = placeDetailsById[place.place_id] || place;
+    setAssignPlace(hydratedPlace);
     setAssignEventId(resolvedEventId);
     setAssignCategory(searchCategory || place.category || 'Vendor');
     setAssignCost('');
     setAssignStatus('not_contacted');
     setAssignNotes('');
     setAssignError(null);
+    if (!placeDetailsById[place.place_id]) {
+      loadPlaceContactDetails(place.place_id);
+    }
   };
 
   const handleAssignSubmit = async (e: React.FormEvent) => {
@@ -635,6 +679,14 @@ export default function Vendors() {
                 <ul className="divide-y-2 divide-[#1F1A17]/20 border-2 border-[#1F1A17] bg-[#F3E9D7]">
                   {searchResults.map((place) => {
                     const alreadyAdded = targetEventPlaceIds.has(place.place_id);
+                    const loadedDetails = placeDetailsById[place.place_id];
+                    const mergedPlace = loadedDetails ? { ...place, ...loadedDetails } : place;
+                    const displayPhone = mergedPlace.national_phone || mergedPlace.international_phone || null;
+                    const telHref = toTelHref(mergedPlace.international_phone || mergedPlace.national_phone);
+                    const websiteHref = toSafeHttpUrl(mergedPlace.website_uri);
+                    const mapsHref = toSafeHttpUrl(mergedPlace.google_maps_uri);
+                    const isLoadingDetails = Boolean(loadingPlaceIds[place.place_id]);
+                    const detailsError = placeDetailsErrorById[place.place_id];
                     return (
                       <li
                         key={place.place_id}
@@ -643,18 +695,18 @@ export default function Vendors() {
                         <div className="min-w-0 space-y-1">
                           <div className="flex flex-wrap items-center gap-2">
                             <span className="font-retro-body text-base font-bold text-[#1F1A17] break-words">
-                              {place.business_name}
+                              {mergedPlace.business_name}
                             </span>
-                            {place.category && (
+                            {mergedPlace.category && (
                               <Badge variant="outline" font="mono">
-                                {place.category}
+                                {mergedPlace.category}
                               </Badge>
                             )}
-                            {place.rating !== null && place.rating !== undefined && (
+                            {mergedPlace.rating !== null && mergedPlace.rating !== undefined && (
                               <span className="font-retro-mono text-xs text-[#1F1A17]">
-                                {place.rating.toFixed(1)}
-                                {place.review_count !== null && place.review_count !== undefined
-                                  ? ` (${place.review_count})`
+                                {mergedPlace.rating.toFixed(1)}
+                                {mergedPlace.review_count !== null && mergedPlace.review_count !== undefined
+                                  ? ` (${mergedPlace.review_count})`
                                   : ''}
                               </span>
                             )}
@@ -662,18 +714,18 @@ export default function Vendors() {
 
                           <p className="font-retro-body text-xs text-[#4D433C] flex items-start gap-1.5">
                             <MapPin size={13} className="shrink-0 mt-0.5 text-[#1F1A17]" aria-hidden="true" />
-                            <span>{place.address || 'Address unavailable'}</span>
+                            <span>{mergedPlace.address || 'Address unavailable'}</span>
                           </p>
 
                           <div className="flex flex-wrap items-center gap-x-4 gap-y-1 font-retro-mono text-[11px] text-[#4D433C]">
-                            {place.coordinates && (
+                            {mergedPlace.coordinates && (
                               <span>
-                                {place.coordinates.latitude.toFixed(4)}, {place.coordinates.longitude.toFixed(4)}
+                                {mergedPlace.coordinates.latitude.toFixed(4)}, {mergedPlace.coordinates.longitude.toFixed(4)}
                               </span>
                             )}
-                            {place.google_maps_uri && (
+                            {mapsHref && (
                               <a
-                                href={place.google_maps_uri}
+                                href={mapsHref}
                                 target="_blank"
                                 rel="noopener noreferrer"
                                 className="inline-flex items-center gap-1 font-bold text-[#1F1A17] underline hover:text-[#FF6B35]"
@@ -682,7 +734,50 @@ export default function Vendors() {
                                 <ExternalLink size={11} aria-hidden="true" />
                               </a>
                             )}
+                            {websiteHref && (
+                              <a
+                                href={websiteHref}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1 font-bold text-[#1F1A17] underline hover:text-[#FF6B35]"
+                              >
+                                <Globe size={11} aria-hidden="true" />
+                                Website
+                              </a>
+                            )}
                           </div>
+
+                          {loadedDetails ? (
+                            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 font-retro-mono text-xs pt-0.5">
+                              {telHref && displayPhone ? (
+                                <a
+                                  href={telHref}
+                                  className="inline-flex items-center gap-1 font-bold text-[#1F1A17] underline hover:text-[#FF6B35]"
+                                >
+                                  <Phone size={12} aria-hidden="true" />
+                                  {displayPhone}
+                                </a>
+                              ) : (
+                                <span className="text-[#4D433C]">Phone number unavailable</span>
+                              )}
+                            </div>
+                          ) : (
+                            <div className="pt-0.5 flex flex-wrap items-center gap-3">
+                              <button
+                                type="button"
+                                disabled={isLoadingDetails}
+                                onClick={() => loadPlaceContactDetails(place.place_id)}
+                                className="font-retro-mono text-[11px] font-bold text-[#1F1A17] underline hover:text-[#FF6B35] cursor-pointer disabled:opacity-50"
+                              >
+                                {isLoadingDetails ? 'Loading contact details...' : 'View contact details'}
+                              </button>
+                              {detailsError && (
+                                <span className="font-retro-mono text-[11px] text-[#D93A2B]">
+                                  {detailsError}
+                                </span>
+                              )}
+                            </div>
+                          )}
                         </div>
 
                         <div className="shrink-0 flex items-center gap-2">
@@ -694,7 +789,7 @@ export default function Vendors() {
                             <Button
                               type="button"
                               size="sm"
-                              onClick={() => openAssignDialog(place)}
+                              onClick={() => openAssignDialog(mergedPlace)}
                             >
                               <Plus size={13} aria-hidden="true" />
                               Add to event
@@ -782,32 +877,76 @@ export default function Vendors() {
                         </div>
                         <div>
                           <span className="text-[10px] uppercase text-[#4D433C] block">
-                            {vendor.google_place_id ? 'Maps link' : 'Contact'}
+                            Contact &amp; Links
                           </span>
                           {vendor.google_place_id ? (
-                            vendor.place_details?.google_maps_uri ? (
-                              <a
-                                href={vendor.place_details.google_maps_uri}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="inline-flex items-center gap-1 font-bold text-[#1F1A17] underline hover:text-[#FF6B35]"
-                              >
-                                Google Maps
-                                <ExternalLink size={11} aria-hidden="true" />
-                              </a>
-                            ) : (
-                              <span className="font-retro-body text-xs text-[#4D433C]">
-                                Place ID: {vendor.google_place_id}
-                              </span>
-                            )
+                            <div className="space-y-0.5">
+                              {(() => {
+                                const phone =
+                                  vendor.place_details?.national_phone ||
+                                  vendor.place_details?.international_phone;
+                                const tel = toTelHref(
+                                  vendor.place_details?.international_phone ||
+                                    vendor.place_details?.national_phone
+                                );
+                                if (tel && phone) {
+                                  return (
+                                    <a
+                                      href={tel}
+                                      className="inline-flex items-center gap-1 font-bold text-[#1F1A17] underline hover:text-[#FF6B35]"
+                                    >
+                                      <Phone size={11} aria-hidden="true" />
+                                      {phone}
+                                    </a>
+                                  );
+                                }
+                                return (
+                                  <span className="font-retro-mono text-[11px] text-[#4D433C] block">
+                                    {vendor.place_details ? 'Phone number unavailable' : 'Phone unavailable'}
+                                  </span>
+                                );
+                              })()}
+                              <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5">
+                                {toSafeHttpUrl(vendor.place_details?.google_maps_uri) && (
+                                  <a
+                                    href={toSafeHttpUrl(vendor.place_details?.google_maps_uri)!}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="inline-flex items-center gap-1 font-bold text-[#1F1A17] underline hover:text-[#FF6B35]"
+                                  >
+                                    Google Maps
+                                    <ExternalLink size={11} aria-hidden="true" />
+                                  </a>
+                                )}
+                                {toSafeHttpUrl(vendor.place_details?.website_uri) && (
+                                  <a
+                                    href={toSafeHttpUrl(vendor.place_details?.website_uri)!}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="inline-flex items-center gap-1 font-bold text-[#1F1A17] underline hover:text-[#FF6B35]"
+                                  >
+                                    <Globe size={11} aria-hidden="true" />
+                                    Website
+                                  </a>
+                                )}
+                              </div>
+                            </div>
                           ) : (
                             <>
                               <span className="font-retro-body text-xs text-[#1F1A17] break-words block">
                                 {vendor.contact_name || 'No contact name'}
                               </span>
-                              {vendor.contact_phone && (
-                                <span className="block text-[11px] text-[#4D433C]">
+                              {toTelHref(vendor.contact_phone) ? (
+                                <a
+                                  href={toTelHref(vendor.contact_phone)!}
+                                  className="inline-flex items-center gap-1 text-[11px] font-bold text-[#1F1A17] underline hover:text-[#FF6B35]"
+                                >
+                                  <Phone size={10} aria-hidden="true" />
                                   {vendor.contact_phone}
+                                </a>
+                              ) : (
+                                <span className="block text-[11px] text-[#4D433C]">
+                                  Phone number unavailable
                                 </span>
                               )}
                               {vendor.contact_email && (
@@ -940,36 +1079,76 @@ export default function Vendors() {
                           <div className="space-y-0.5 text-xs">
                             {vendor.google_place_id ? (
                               <>
-                                {vendor.place_details?.google_maps_uri ? (
-                                  <a
-                                    href={vendor.place_details.google_maps_uri}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    className="inline-flex items-center gap-1 font-bold text-[#1F1A17] underline hover:text-[#FF6B35]"
-                                  >
-                                    Open in Google Maps
-                                    <ExternalLink size={11} aria-hidden="true" />
-                                  </a>
-                                ) : (
-                                  <span className="font-retro-mono text-[#4D433C] block">
-                                    Place ID: {vendor.google_place_id}
-                                  </span>
-                                )}
-                                {vendor.place_details?.coordinates && (
-                                  <span className="font-retro-mono text-[11px] text-[#4D433C] block">
-                                    {vendor.place_details.coordinates.latitude.toFixed(4)},{' '}
-                                    {vendor.place_details.coordinates.longitude.toFixed(4)}
-                                  </span>
-                                )}
+                                {(() => {
+                                  const phone =
+                                    vendor.place_details?.national_phone ||
+                                    vendor.place_details?.international_phone;
+                                  const tel = toTelHref(
+                                    vendor.place_details?.international_phone ||
+                                      vendor.place_details?.national_phone
+                                  );
+                                  if (tel && phone) {
+                                    return (
+                                      <a
+                                        href={tel}
+                                        className="inline-flex items-center gap-1 font-retro-mono font-bold text-[#1F1A17] underline hover:text-[#FF6B35] block"
+                                      >
+                                        <Phone size={11} aria-hidden="true" />
+                                        {phone}
+                                      </a>
+                                    );
+                                  }
+                                  return (
+                                    <span className="font-retro-mono text-[11px] text-[#4D433C] block">
+                                      Phone number unavailable
+                                    </span>
+                                  );
+                                })()}
+                                <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5">
+                                  {toSafeHttpUrl(vendor.place_details?.google_maps_uri) ? (
+                                    <a
+                                      href={toSafeHttpUrl(vendor.place_details?.google_maps_uri)!}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="inline-flex items-center gap-1 font-bold text-[#1F1A17] underline hover:text-[#FF6B35]"
+                                    >
+                                      Open in Google Maps
+                                      <ExternalLink size={11} aria-hidden="true" />
+                                    </a>
+                                  ) : (
+                                    <span className="font-retro-mono text-[#4D433C]">
+                                      Place ID: {vendor.google_place_id}
+                                    </span>
+                                  )}
+                                  {toSafeHttpUrl(vendor.place_details?.website_uri) && (
+                                    <a
+                                      href={toSafeHttpUrl(vendor.place_details?.website_uri)!}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="inline-flex items-center gap-1 font-bold text-[#1F1A17] underline hover:text-[#FF6B35]"
+                                    >
+                                      <Globe size={11} aria-hidden="true" />
+                                      Website
+                                    </a>
+                                  )}
+                                </div>
                               </>
                             ) : (
                               <>
                                 <span className="font-semibold text-[#1F1A17] block">
                                   {vendor.contact_name || 'No contact assigned'}
                                 </span>
-                                {vendor.contact_phone && (
-                                  <span className="font-retro-mono text-[#4D433C] block">
+                                {toTelHref(vendor.contact_phone) ? (
+                                  <a
+                                    href={toTelHref(vendor.contact_phone)!}
+                                    className="inline-flex items-center gap-1 font-retro-mono font-bold text-[#1F1A17] underline hover:text-[#FF6B35]"
+                                  >
+                                    <Phone size={11} aria-hidden="true" />
                                     {vendor.contact_phone}
+                                  </a>
+                                ) : (
+                                  <span className="font-retro-mono text-[11px] text-[#4D433C] block">
+                                    Phone number unavailable
                                   </span>
                                 )}
                                 {vendor.contact_email && (
@@ -1255,19 +1434,53 @@ export default function Vendors() {
           <form noValidate onSubmit={handleAssignSubmit} className="space-y-4">
             {assignError && <ErrorState message={assignError} />}
 
-            <div className="p-3 border-2 border-[#1F1A17] bg-[#F3E9D7] space-y-1">
-              <span className="font-retro-body text-sm font-bold text-[#1F1A17] block">
-                {assignPlace.business_name}
-              </span>
-              {assignPlace.address && (
-                <span className="font-retro-body text-xs text-[#4D433C] block">
-                  {assignPlace.address}
-                </span>
-              )}
-              <span className="font-retro-mono text-[11px] text-[#4D433C] block">
-                Place ID: {assignPlace.place_id}
-              </span>
-            </div>
+            {(() => {
+              const livePlace = placeDetailsById[assignPlace.place_id] || assignPlace;
+              const livePhone = livePlace.national_phone || livePlace.international_phone;
+              const liveTel = toTelHref(livePlace.international_phone || livePlace.national_phone);
+              const liveWeb = toSafeHttpUrl(livePlace.website_uri);
+              return (
+                <div className="p-3 border-2 border-[#1F1A17] bg-[#F3E9D7] space-y-1">
+                  <span className="font-retro-body text-sm font-bold text-[#1F1A17] block">
+                    {livePlace.business_name}
+                  </span>
+                  {livePlace.address && (
+                    <span className="font-retro-body text-xs text-[#4D433C] block">
+                      {livePlace.address}
+                    </span>
+                  )}
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1 font-retro-mono text-[11px]">
+                    {loadingPlaceIds[assignPlace.place_id] ? (
+                      <span className="text-[#4D433C]">Loading contact details...</span>
+                    ) : liveTel && livePhone ? (
+                      <a
+                        href={liveTel}
+                        className="inline-flex items-center gap-1 font-bold text-[#1F1A17] underline hover:text-[#FF6B35]"
+                      >
+                        <Phone size={11} aria-hidden="true" />
+                        {livePhone}
+                      </a>
+                    ) : (
+                      <span className="text-[#4D433C]">Phone number unavailable</span>
+                    )}
+                    {liveWeb && (
+                      <a
+                        href={liveWeb}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 font-bold text-[#1F1A17] underline hover:text-[#FF6B35]"
+                      >
+                        <Globe size={11} aria-hidden="true" />
+                        Website
+                      </a>
+                    )}
+                  </div>
+                  <span className="font-retro-mono text-[11px] text-[#4D433C] block">
+                    Place ID: {livePlace.place_id}
+                  </span>
+                </div>
+              );
+            })()}
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1.5">

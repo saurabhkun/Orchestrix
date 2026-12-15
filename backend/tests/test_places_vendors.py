@@ -340,3 +340,49 @@ def test_event_vendor_google_place_persistence_and_compliance(monkeypatch):
         assert del_resp.status_code == 204
         assert client_a.get(f"/api/v1/events/{event_1}/vendors/").json() == []
         assert len(client_a.get(f"/api/v1/events/{event_2}/vendors/").json()) == 1
+
+
+def test_lazy_place_details_endpoint_fetches_contact_fields_on_demand(monkeypatch):
+    monkeypatch.setattr(settings, "google_maps_api_key", "fake-google-key")
+    client = TestClient(app)
+
+    # Unauthenticated access must fail
+    assert client.get("/api/vendors/places/ChIJContact123").status_code == 401
+    _register_and_auth(client, "contact@example.com")
+
+    captured = {}
+
+    def fake_get(self, url, headers=None):
+        captured["url"] = url
+        captured["field_mask"] = (headers or {}).get("X-Goog-FieldMask", "")
+        return SimpleNamespace(
+            status_code=200,
+            json=lambda: {
+                "id": "places/ChIJContact123",
+                "displayName": {"text": "Royal Solapur Caterers"},
+                "formattedAddress": "Station Road, Solapur",
+                "primaryTypeDisplayName": {"text": "Caterer"},
+                "googleMapsUri": "https://maps.google.com/?cid=777",
+                "nationalPhoneNumber": "0217 231 4455",
+                "internationalPhoneNumber": "+91 217 231 4455",
+                "websiteUri": "https://royalsolapur.example.com",
+            },
+        )
+
+    with patch("app.services.places_service._create_http_client", return_value=_make_mock_client(get_fn=fake_get)()):
+        resp = client.get("/api/vendors/places/ChIJContact123")
+        assert resp.status_code == 200
+        data = resp.json()
+        assert data["place_id"] == "ChIJContact123"
+        assert data["national_phone"] == "0217 231 4455"
+        assert data["international_phone"] == "+91 217 231 4455"
+        assert data["website_uri"] == "https://royalsolapur.example.com"
+        assert "nationalPhoneNumber" in captured["field_mask"]
+        assert "internationalPhoneNumber" in captured["field_mask"]
+        assert "websiteUri" in captured["field_mask"]
+
+        # Second call within TTL hits in-memory cache (0 extra Google API calls)
+        captured.clear()
+        cached_resp = client.get("/api/vendors/places/ChIJContact123")
+        assert cached_resp.status_code == 200
+        assert captured == {}

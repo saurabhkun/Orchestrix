@@ -200,6 +200,9 @@ export interface GooglePlaceResult {
   category?: string | null;
   coordinates?: GooglePlaceCoordinates | null;
   google_maps_uri?: string | null;
+  national_phone?: string | null;
+  international_phone?: string | null;
+  website_uri?: string | null;
   rating?: number | null;
   review_count?: number | null;
 }

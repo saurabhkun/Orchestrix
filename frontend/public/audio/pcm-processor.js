@@ -30,10 +30,10 @@ class PcmCaptureProcessor extends AudioWorkletProcessor {
       this._phase = pos - channelData.length;
     }
 
-    while (this._buffer.length >= 512) {
-      const chunk = this._buffer.splice(0, 512);
-      const pcm = new Int16Array(512);
-      for (let i = 0; i < 512; i++) {
+    while (this._buffer.length >= 320) {
+      const chunk = this._buffer.splice(0, 320);
+      const pcm = new Int16Array(320);
+      for (let i = 0; i < 320; i++) {
         const clamped = Math.max(-1, Math.min(1, chunk[i]));
         pcm[i] = clamped < 0 ? clamped * 0x8000 : clamped * 0x7fff;
       }

@@ -114,6 +114,13 @@ def _create_ephemeral_auth_token(model_name: str, system_instruction: str, tools
                     tools=tools,
                     input_audio_transcription=types.AudioTranscriptionConfig(),
                     output_audio_transcription=types.AudioTranscriptionConfig(),
+                    realtime_input_config=types.RealtimeInputConfig(
+                        automatic_activity_detection=types.AutomaticActivityDetection(
+                            silence_duration_ms=550,
+                            prefix_padding_ms=120,
+                        )
+                    ),
+                    thinking_config=types.ThinkingConfig(thinking_budget=0),
                 ),
             ),
         )
