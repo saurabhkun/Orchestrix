@@ -24,10 +24,17 @@ import { Card } from '@/components/ui/8bit/card';
 import { Input, Textarea } from '@/components/ui/8bit/input';
 import { Select } from '@/components/ui/8bit/select';
 import { PageHeader } from '@/components/app/PageHeader';
+import { ErrorBoundary } from '@/components/app/ErrorBoundary';
 import { EmptyState, ErrorState, LoadingState } from '@/components/app/StateNotice';
 import { useToast } from '@/components/app/ToastContext';
 import CanvaStudioEditor from '@/components/creative/CanvaStudioEditor';
 import { buildTemplateDocument, CANVAS_FORMAT_DIMENSIONS, type CanvasDocumentState, type CanvasFormat } from '@/components/creative/editorTypes';
+import {
+  downscaleImageDataUrl,
+  formatCreativeImageError,
+  isPayloadOverAutosaveLimit,
+  normalizeCreativeContent,
+} from '@/components/creative/imageUtils';
 import { APP_CONTAINER_CLASS } from '../data/landingContent';
 import type { CanvasElement } from '@/components/creative/editorTypes';
 
@@ -263,7 +270,13 @@ export default function CreativeStudio() {
           ...basePayload,
           creative_direction: direction,
         });
-        return { id: `${Date.now()}-${index}`, direction, format: canvasDoc.format, response };
+        const safeContent = normalizeCreativeContent(response?.content, EMPTY_CONTENT);
+        return {
+          id: `${Date.now()}-${index}`,
+          direction,
+          format: canvasDoc.format,
+          response: { ...response, content: safeContent },
+        };
       })
     );
     if (generationRunId !== generationRunRef.current) return;
@@ -286,12 +299,14 @@ export default function CreativeStudio() {
     let imageFailures = 0;
     for (let index = 0; index < nextOptions.length; index += 1) {
       const option = nextOptions[index];
-      const palette = option.response.content.colors.map((swatch) => swatch.hex).join(', ');
+      const safeColors = Array.isArray(option.response.content.colors) ? option.response.content.colors : [];
+      const palette = safeColors.map((swatch) => swatch.hex).filter(Boolean).join(', ');
+      const dims = CANVAS_FORMAT_DIMENSIONS[option.format] || CANVAS_FORMAT_DIMENSIONS.portrait;
       const prompt = [
         `${targetType} artwork for ${option.response.content.headline || eventName || eventType}`,
         `${option.response.content.date_text} at ${option.response.content.venue_text}`,
         `${option.response.audience || 'event guests'}; planned budget INR ${option.response.target_budget ?? (targetBudget || 'not specified')}`,
-        `${option.format} layout ${CANVAS_FORMAT_DIMENSIONS[option.format].width} by ${CANVAS_FORMAT_DIMENSIONS[option.format].height} pixels`,
+        `${option.format} layout ${dims.width} by ${dims.height} pixels`,
         `creative direction: ${option.direction}`,
         `event type: ${option.response.event_type}`,
         `palette: ${palette || preferences}`,
@@ -303,9 +318,11 @@ export default function CreativeStudio() {
       try {
         const visual = await api.generateCreativeVisual(prompt, targetType);
         if (generationRunId !== generationRunRef.current) return;
+        const downscaled = await downscaleImageDataUrl(visual.image_data_url, 1024, 0.85);
+        if (generationRunId !== generationRunRef.current) return;
         nextOptions[index] = {
           ...option,
-          imageDataUrl: visual.image_data_url,
+          imageDataUrl: downscaled,
           imageDisclaimer: visual.disclaimer,
         };
       } catch (err: unknown) {
@@ -313,7 +330,7 @@ export default function CreativeStudio() {
         imageFailures += 1;
         nextOptions[index] = {
           ...option,
-          imageError: err instanceof Error ? err.message : 'Visual preview unavailable.',
+          imageError: formatCreativeImageError(err),
         };
       }
       setGeneratedOptions([...nextOptions]);
@@ -334,101 +351,112 @@ export default function CreativeStudio() {
 
   const handleSelectOption = (option: GeneratedOption) => {
     if (!option.imageDataUrl) return;
-    if (autosaveTimerRef.current) {
-      window.clearTimeout(autosaveTimerRef.current);
-      autosaveTimerRef.current = null;
-    }
-    setEditingDesignId(null);
-    setSaveStatus('idle');
-    setCurrentDesignType(option.response.design_type);
-    setError(null);
-    setSelectedOptionId(option.id);
-    setDesignTitle(option.response.title);
-    setContent({
-      ...option.response.content,
-      creative_direction: option.direction,
-      creative_preferences: preferences,
-      creative_format: option.format,
-    });
-    setUsedAi(option.response.used_ai || !!option.imageDataUrl);
-    setFallbackReason(option.response.fallback_reason || null);
-    setVisualDataUrl(option.imageDataUrl);
-    setVisualDisclaimer(option.imageDisclaimer || 'AI-generated visual concept, for inspiration only.');
+    try {
+      if (autosaveTimerRef.current) {
+        window.clearTimeout(autosaveTimerRef.current);
+        autosaveTimerRef.current = null;
+      }
+      setEditingDesignId(null);
+      setSaveStatus('idle');
+      setCurrentDesignType(option.response.design_type);
+      setError(null);
+      setSelectedOptionId(option.id);
+      const safeContent = normalizeCreativeContent(option.response.content, EMPTY_CONTENT);
+      setDesignTitle(option.response.title || safeContent.theme_name || 'Creative Concept');
+      setContent({
+        ...safeContent,
+        creative_direction: option.direction,
+        creative_preferences: preferences,
+        creative_format: option.format,
+      });
+      setUsedAi(option.response.used_ai || !!option.imageDataUrl);
+      setFallbackReason(option.response.fallback_reason || null);
+      // Store artwork once inside canvasDoc rather than duplicating the data URL in visualDataUrl
+      setVisualDataUrl(null);
+      setVisualDisclaimer(option.imageDisclaimer || 'AI-generated visual concept, for inspiration only.');
 
-    const templateKey = option.response.design_type === 'poster'
-      ? eventType === 'college_fest' ? 'college_fest' : 'hackathon_poster'
-      : eventType === 'birthday' ? 'birthday' : 'wedding';
-    const userConceptTitle = (designTitle || eventName || option.response.content.headline).trim();
-    const sourceTemplate = buildTemplateDocument(templateKey, {
-      headline: userConceptTitle,
-      subtitle: option.response.content.subtitle,
-      dateText: option.response.content.date_text,
-      venueText: option.response.content.venue_text,
-      rsvpText: option.response.content.rsvp_text,
-    });
-    const dimensions = CANVAS_FORMAT_DIMENSIONS[option.format];
-    const scaleX = dimensions.width / sourceTemplate.width;
-    const scaleY = dimensions.height / sourceTemplate.height;
-    const template: CanvasDocumentState = {
-      ...sourceTemplate,
-      format: option.format,
-      width: dimensions.width,
-      height: dimensions.height,
-      elements: sourceTemplate.elements.map((element) => ({
-        ...element,
-        x: Math.round(element.x * scaleX),
-        y: Math.round(element.y * scaleY),
-        width: Math.round(element.width * scaleX),
-        height: Math.round(element.height * scaleY),
-        ...(element.type === 'text' ? { fontSize: Math.max(12, Math.round(element.fontSize * Math.min(scaleX, scaleY))) } : {}),
-      })),
-    };
-    const colors = option.response.content.colors;
-    const backgroundColor = colors.find((swatch) => swatch.role === 'background')?.hex || colors[0]?.hex || '#F3E9D7';
-    const typographyColor = colors.find((swatch) => swatch.role === 'typography')?.hex || '#1F1A17';
-    const primaryColor = colors.find((swatch) => swatch.role === 'primary')?.hex || colors[1]?.hex || '#FF6B35';
-    let shapeIndex = 0;
-    const headingSuggestion = option.response.content.typography.heading.toLowerCase();
-    const bodySuggestion = option.response.content.typography.body.toLowerCase();
-    const mapFont = (suggestion: string) => suggestion.includes('serif')
-      ? 'Georgia, serif'
-      : suggestion.includes('mono')
-        ? '"Space Mono", monospace'
-        : suggestion.includes('deva')
-          ? '"Noto Sans Devanagari", sans-serif'
-          : '"Space Grotesk", sans-serif';
-    const headingFont = mapFont(headingSuggestion);
-    const bodyFont = mapFont(bodySuggestion);
-    const styledElements: CanvasElement[] = template.elements.map((element) => {
-      if (element.type === 'text') {
-        return { ...element, color: typographyColor, fontFamily: element.fontSize >= 40 ? headingFont : bodyFont };
-      }
-      if (element.type === 'shape') {
-        const color = shapeIndex++ % 2 === 0 ? primaryColor : (colors[2]?.hex || primaryColor);
-        return { ...element, fill: color };
-      }
-      if (element.type === 'sticker') return { ...element, color: primaryColor };
-      return element;
-    });
-    const artwork: CanvasElement = {
-      id: `generated-art-${option.id}`,
-      type: 'image',
-      src: option.imageDataUrl,
-      name: `${option.direction} artwork`,
-      x: 0,
-      y: 0,
-      width: template.width,
-      height: template.height,
-      rotation: 0,
-      opacity: 0.72,
-      locked: false,
-    };
-    setCanvasDoc({
-      ...template,
-      background: { kind: 'solid', color: backgroundColor },
-      elements: [artwork, ...styledElements],
-    });
-    setActiveTab(option.response.design_type);
+      const templateKey = option.response.design_type === 'poster'
+        ? eventType === 'college_fest' ? 'college_fest' : 'hackathon_poster'
+        : eventType === 'birthday' ? 'birthday' : 'wedding';
+      const userConceptTitle = (designTitle || eventName || safeContent.headline || 'Creative Concept').trim();
+      const sourceTemplate = buildTemplateDocument(templateKey, {
+        headline: userConceptTitle,
+        subtitle: safeContent.subtitle,
+        dateText: safeContent.date_text,
+        venueText: safeContent.venue_text,
+        rsvpText: safeContent.rsvp_text,
+      });
+      const safeFormat: CanvasFormat = CANVAS_FORMAT_DIMENSIONS[option.format] ? option.format : 'portrait';
+      const dimensions = CANVAS_FORMAT_DIMENSIONS[safeFormat];
+      const scaleX = dimensions.width / sourceTemplate.width;
+      const scaleY = dimensions.height / sourceTemplate.height;
+      const template: CanvasDocumentState = {
+        ...sourceTemplate,
+        format: safeFormat,
+        width: dimensions.width,
+        height: dimensions.height,
+        elements: sourceTemplate.elements.map((element) => ({
+          ...element,
+          x: Math.round(element.x * scaleX),
+          y: Math.round(element.y * scaleY),
+          width: Math.round(element.width * scaleX),
+          height: Math.round(element.height * scaleY),
+          ...(element.type === 'text' ? { fontSize: Math.max(12, Math.round(element.fontSize * Math.min(scaleX, scaleY))) } : {}),
+        })),
+      };
+      const colors = safeContent.colors;
+      const backgroundColor = colors.find((swatch) => swatch.role === 'background')?.hex || colors[0]?.hex || '#F3E9D7';
+      const typographyColor = colors.find((swatch) => swatch.role === 'typography')?.hex || '#1F1A17';
+      const primaryColor = colors.find((swatch) => swatch.role === 'primary')?.hex || colors[1]?.hex || '#FF6B35';
+      let shapeIndex = 0;
+      const headingSuggestion = (safeContent.typography?.heading || '').toLowerCase();
+      const bodySuggestion = (safeContent.typography?.body || '').toLowerCase();
+      const mapFont = (suggestion: string) => suggestion.includes('serif')
+        ? 'Georgia, serif'
+        : suggestion.includes('mono')
+          ? '"Space Mono", monospace'
+          : suggestion.includes('deva')
+            ? '"Noto Sans Devanagari", sans-serif'
+            : '"Space Grotesk", sans-serif';
+      const headingFont = mapFont(headingSuggestion);
+      const bodyFont = mapFont(bodySuggestion);
+      const styledElements: CanvasElement[] = template.elements.map((element) => {
+        if (element.type === 'text') {
+          return { ...element, color: typographyColor, fontFamily: element.fontSize >= 40 ? headingFont : bodyFont };
+        }
+        if (element.type === 'shape') {
+          const color = shapeIndex++ % 2 === 0 ? primaryColor : (colors[2]?.hex || primaryColor);
+          return { ...element, fill: color };
+        }
+        if (element.type === 'sticker') return { ...element, color: primaryColor };
+        return element;
+      });
+      const artwork: CanvasElement = {
+        id: `generated-art-${option.id}`,
+        type: 'image',
+        src: option.imageDataUrl,
+        name: `${option.direction} artwork`,
+        x: 0,
+        y: 0,
+        width: template.width,
+        height: template.height,
+        rotation: 0,
+        opacity: 0.72,
+        locked: false,
+      };
+      setCanvasDoc({
+        ...template,
+        background: { kind: 'solid', color: backgroundColor },
+        elements: [artwork, ...styledElements],
+      });
+      setActiveTab(option.response.design_type);
+    } catch (err: unknown) {
+      console.error('[CreativeStudio.handleSelectOption]', err);
+      showToast(
+        err instanceof Error ? err.message : 'Could not open this design in the editor.',
+        'error'
+      );
+    }
   };
 
   const handleGenerateVisual = async () => {
@@ -439,11 +467,12 @@ export default function CreativeStudio() {
     const prompt = `${conceptTitle} — ${content.visual_direction || preferences || 'Warm editorial decor'}. No text or lettering; title will be drawn by the app.`;
     try {
       const res = await api.generateCreativeVisual(prompt, tabToDesignType(activeTab));
-      setVisualDataUrl(res.image_data_url);
+      const downscaled = await downscaleImageDataUrl(res.image_data_url, 1024, 0.85);
+      setVisualDataUrl(downscaled);
       setVisualDisclaimer(res.disclaimer || 'AI-generated visual concept, for inspiration only.');
       showToast('AI visual inspiration generated.', 'success');
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Visual generation failed.');
+      setError(formatCreativeImageError(err));
     } finally {
       setGeneratingVisual(false);
     }
@@ -538,6 +567,10 @@ export default function CreativeStudio() {
       }
       const snapshotTitle = (designTitle || content.theme_name || eventName || 'Creative Concept').trim();
       const snapshotContent: CreativeContentPayload = { ...content, canvas: nextDoc };
+      if (isPayloadOverAutosaveLimit(snapshotContent)) {
+        setSaveStatus('idle');
+        return;
+      }
       const visualLivesInCanvas = !!visualDataUrl && nextDoc.elements.some(
         (element) => element.type === 'image' && element.src === visualDataUrl
       );
@@ -576,7 +609,7 @@ export default function CreativeStudio() {
     setEventType(item.event_type);
     setBudgetTier((item.budget_tier as CreativeBudgetTier) || 'balanced');
     setTargetBudget(item.target_budget ? String(item.target_budget) : '');
-    setContent({ ...EMPTY_CONTENT, ...item.content });
+    setContent(normalizeCreativeContent(item.content, EMPTY_CONTENT));
     setPreferences(item.content?.creative_preferences || '');
     setGeneratedOptions([]);
     setSelectedOptionId(null);
@@ -778,12 +811,14 @@ export default function CreativeStudio() {
             <p className="font-retro-mono text-[10px] text-[#4D433C]">Linked event details stay canonical; style preferences apply only to this creative work.</p>
           </Card>
           {generatedOptionsPanel}
+        <ErrorBoundary contextLabel="CreativeStudioEditor" onReset={handleNewDraft}>
           <CanvaStudioEditor
             doc={canvasDoc}
             designTitle={designTitle || content.theme_name || eventName || 'Creative Concept'}
             saveStatus={saveStatus}
             onChangeDoc={handleCanvasChange}
           />
+        </ErrorBoundary>
         </div>
       )}
 
@@ -923,6 +958,9 @@ export default function CreativeStudio() {
                   </>
                 )}
               </Button>
+              <p className="font-retro-body text-xs text-[#4D433C]">
+                Generate 3 Options uses 3 of the 5 image requests allowed per 15 minutes.
+              </p>
             </div>
           </Card>
 

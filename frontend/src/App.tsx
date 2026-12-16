@@ -7,6 +7,7 @@ import { ToastProvider } from './components/app/ToastContext';
 import Sidebar from './components/Sidebar';
 import Topbar from './components/Topbar';
 import AuthModal from './components/AuthModal';
+import { ErrorBoundary } from './components/app/ErrorBoundary';
 
 const LandingPage = lazy(() => import('./pages/LandingPage'));
 const Login = lazy(() => import('./pages/Login'));
@@ -101,7 +102,8 @@ export default function App() {
             <BrowserRouter>
               <AuthModal />
               <Suspense fallback={<RouteLoadingFallback />}>
-            <Routes>
+                <ErrorBoundary contextLabel="AppRoutes">
+                  <Routes>
               {/* Public Marketing & Auth Routes */}
               <Route path="/" element={<LandingPage />} />
               <Route path="/welcome" element={<Navigate to="/" replace />} />
@@ -137,6 +139,7 @@ export default function App() {
               {/* 404 Fallback */}
               <Route path="*" element={<NotFound />} />
             </Routes>
+                </ErrorBoundary>
           </Suspense>
         </BrowserRouter>
         </ToastProvider>

@@ -91,3 +91,65 @@ test('buildPdfFromJpegBytes produces a valid PDF-1.4 document with exact MediaBo
   assert.ok(text.includes('xref\n0 6\n'), 'PDF should contain valid xref table');
   assert.ok(text.endsWith('%%EOF'), 'PDF should end with %%EOF trailer');
 });
+
+test('imageUtils normalizes incomplete AI payloads, formats 429 limits, and enforces 1024px / 2MB bounds', () => {
+  const {
+    computeDownscaledDimensions,
+    formatCreativeImageError,
+    isPayloadOverAutosaveLimit,
+    MAX_AUTOSAVE_BYTES,
+    normalizeCreativeContent,
+  } = loadTsModule('src/components/creative/imageUtils.ts');
+
+  const fallback = {
+    theme_name: 'Default',
+    description: '',
+    visual_direction: '',
+    typography: { heading: 'Space Grotesk Bold', body: 'Space Grotesk', accent: 'Space Mono' },
+    colors: [{ name: 'Cream', hex: '#F3E9D7', role: 'background' }],
+    decor: null,
+    moodboard_references: [],
+    budget_alternatives: [],
+    cost_assumptions: [],
+    headline: 'Default Title',
+    subtitle: '',
+    date_text: '',
+    venue_text: '',
+    rsvp_text: '',
+    cta_text: '',
+    disclaimer: 'AI-generated creative concept.',
+  };
+
+  // Incomplete AI-shaped payload: missing typography keys, invalid hex, null decor
+  const normalized = normalizeCreativeContent(
+    {
+      theme_name: 'AI Poster',
+      typography: {},
+      colors: [{ name: 'Bad', hex: 'not-a-hex', role: 'primary' }],
+      decor: null,
+    },
+    fallback
+  );
+  assert.equal(normalized.typography.heading, 'Space Grotesk Bold');
+  assert.equal(normalized.typography.body, 'Space Grotesk');
+  assert.equal(normalized.colors[0].hex, '#F3E9D7');
+  assert.equal(normalized.decor, null);
+
+  // 1024x1024 stays 1024x1024; 2048x1024 scales to 1024x512
+  const d1 = computeDownscaledDimensions(1024, 1024, 1024);
+  assert.equal(d1.width, 1024);
+  assert.equal(d1.height, 1024);
+  const d2 = computeDownscaledDimensions(2048, 1024, 1024);
+  assert.equal(d2.width, 1024);
+  assert.equal(d2.height, 512);
+
+  // 429 rate-limit message
+  assert.equal(
+    formatCreativeImageError(new Error('HTTP 429 Too Many Requests')),
+    'Image limit reached, try again in a few minutes'
+  );
+
+  // 2 MB autosave guard
+  assert.equal(isPayloadOverAutosaveLimit({ small: 'ok' }), false);
+  assert.equal(isPayloadOverAutosaveLimit({ blob: 'a'.repeat(MAX_AUTOSAVE_BYTES + 10) }), true);
+});

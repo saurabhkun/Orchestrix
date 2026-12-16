@@ -33,6 +33,7 @@ import { ErrorState } from '@/components/app/StateNotice';
 import { Dialog } from '@/components/ui/8bit/dialog';
 import { useToast } from '@/components/app/ToastContext';
 import { downloadCanvasExport } from './canvasExporter';
+import { downscaleImageDataUrl, formatCreativeImageError } from './imageUtils';
 import {
   buildTemplateDocument,
   CANVAS_FORMAT_DIMENSIONS,
@@ -636,11 +637,12 @@ export default function CanvaStudioEditor({
         `${trimmed}. No text or lettering; title will be drawn by the app.`,
         'moodboard'
       );
-      setAiGeneratedUrl(res.image_data_url);
+      const downscaled = await downscaleImageDataUrl(res.image_data_url, 1024, 0.85);
+      setAiGeneratedUrl(downscaled);
       setAiDisclaimer(res.disclaimer || 'AI-generated visual concept, for inspiration only.');
       showToast('AI artwork generated.', 'success');
     } catch (err: unknown) {
-      setAiError(err instanceof Error ? err.message : 'AI image generation unavailable.');
+      setAiError(formatCreativeImageError(err));
     } finally {
       setAiLoading(false);
     }
