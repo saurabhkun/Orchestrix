@@ -99,6 +99,8 @@ class AgentTraceStep(BaseModel):
     findings: List[str] = Field(default_factory=list)
     feedback: List[str] = Field(default_factory=list)
     changes_made: List[str] = Field(default_factory=list)
+    is_ai: bool = True
+    fallback_reason: Optional[str] = None
 
 
 class MultiAgentPlanResult(BaseModel):
