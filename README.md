@@ -1,256 +1,310 @@
+<div align="center">
+
+<img src="frontend/public/favicon.svg" alt="Orchestrix AI" width="72" height="72" />
+
 # Orchestrix AI
 
-Plan events across budgets, task dependencies, deadlines, and vendor commitments with three-stage AI synthesis and deterministic constraint checks.
+**Plan better events. Let specialized AI agents handle the complexity.**
 
-- **Live App:** <https://frontend-chi-pied-48.vercel.app>
-- **API Health Check:** <https://orchestrix-api-5wfl.onrender.com/api/health>
-- **API Docs:** <https://orchestrix-api-5wfl.onrender.com/api/docs>
-- **Repository:** <https://github.com/saurabhkun/Orchestrix>
-- **Evaluator Account:** `evaluator@orchestrix.ai` / `OrchestrixDemo@2026` (one-click **Quick Evaluator Login** on `/login` once pushed)
-- **Demo video:** https://youtu.be/RMrw6_axggM
----
+A multi-agent event planning workspace that combines conversational and voice planning, deterministic constraint validation, real-world vendor discovery, budget and timeline execution, and a Creative Studio in one pixel-retro interface.
 
-## The Problem and What Orchestrix Does
+[Live App](https://frontend-chi-pied-48.vercel.app) · [API Health](https://orchestrix-api-5wfl.onrender.com/api/health) · [Demo Video](https://youtu.be/RMrw6_axggM) · [GitHub](https://github.com/saurabhkun/Orchestrix)
 
-Event organizers have to coordinate budgets, mandatory deposits, prerequisite tasks, and vendor deadlines at the same time, while LLM planners often invent numbers or propose impossible schedules. Orchestrix AI puts event budgets, expenses, dependency-ordered tasks, vendor checklists, conversational/voice planning, event-day run-of-show, and a Canva-style invitation editor in one workspace. Drafts and replan proposals are generated sequentially across three prompt roles (**Mastermind**, **Workhorse**, and **Devil's Advocate**) and verified by **PlanForge**, a deterministic backend engine built with Google OR-Tools and topological scheduling. Infeasible budgets, circular dependencies, or replans that violate committed vendor exposure are blocked before any database write occurs.
+![React 19](https://img.shields.io/badge/React-19-1F1A17?style=flat-square&logo=react&logoColor=FF6B35)
+![FastAPI](https://img.shields.io/badge/FastAPI-0.115-1F1A17?style=flat-square&logo=fastapi&logoColor=A8D5A2)
+![Groq](https://img.shields.io/badge/Agents-Groq_LLM-1F1A17?style=flat-square&color=FF6B35)
+![Gemini Live](https://img.shields.io/badge/Voice-Gemini_Live-1F1A17?style=flat-square&color=B8A1FF)
+![OR-Tools](https://img.shields.io/badge/Validation-OR--Tools_CP--SAT-1F1A17?style=flat-square&color=A8D5A2)
 
----
+<br />
 
-## Features
+<img src="docs/screenshots/landing_page.jpg" alt="Orchestrix AI Landing Page and Interactive Sample" width="100%" />
 
-Full feature details, limits, and how-to steps are documented in [docs/FEATURES.md](docs/FEATURES.md).
-
-| Group | Feature | What it does | Route | How it works | Status |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| **Planning** | Conversational & Voice Planner | Chat or speak (English, Hindi, Marathi, Hinglish) to fill brief and draft | `/planner` | AI (Groq / Gemini Live WebSocket) + PlanForge | Partial (needs `GEMINI_API_KEY` for live voice) |
-| **Planning** | Classic AI & Hybrid Draft | Generate 3-agent draft, edit categories/tasks before saving | `/planner` | AI (Groq) + deterministic fallback + PlanForge | Working |
-| **Planning** | Manual Baseline | Create an empty event baseline without AI | `/planner` | Deterministic (`POST /events/`) | Working |
-| **Execution** | Dashboard | Deadlines, deduplicated risks, budget bars, task toggles, calendar | `/dashboard` | Deterministic aggregation | Working |
-| **Execution** | My Events | Search, filter, switch active event, or delete events | `/events` | Deterministic CRUD | Working |
-| **Execution** | Tasks & Timeline | Checklist with dependencies + Kahn topological execution order | `/tasks`, `/timeline` | Deterministic (Kahn topological sort) | Working |
-| **Execution** | Event Day Command Center | Countdown, hourly run-of-show conflicts, alerts, contingencies, assistant | `/event-day` | Deterministic DB + AI assistant (Groq/fallback) | Working (in-app alerts only) |
-| **Execution** | AI Workspace & Settings | Replan preview/accept, `PlanVersion` history, metadata/notes settings | `/workspace`, `/settings` | AI replan + PlanForge exposure checks | Working |
-| **Budget & Vendors** | Budget & Expenses | Ceiling, allocations, mandatory/fixed locks, expenses, donut + text chart | `/budget` | Deterministic (`financial_service`) | Working |
-| **Budget & Vendors** | Vendors & AI Discovery | Checklist, Google Places search, lazy contacts, NL ranking & comparison | `/vendors` | Deterministic DB + Google Places + AI ranking | Partial (needs `GOOGLE_MAPS_API_KEY` for live search) |
-| **Creative Studio** | Theme, Decor & Moodboard | Palette, typography, 5-area decor blueprint, swaps, AI visual preview | `/creative` | AI (Groq / Cloudflare FLUX.1 schnell / Gemini fallback) + template fallback | Partial (optional AI art has a daily free limit; needs Cloudflare or Gemini key) |
-| **Creative Studio** | Invitation & Poster Canvas | 6 templates (incl. Marathi/Hindi), shapes, uploads, undo/redo, PNG/JPG/PDF | `/creative` | Template + HTML5 Canvas (deterministic) + AI Art | Working |
-| **Showcase & Support** | Community, Reviews & Support | Galleries, before/after, verified-event reviews, stories, FAQs, moderation | `/community` | Real user DB submissions + static FAQs | Working (FAQs static; moderation via `ADMIN_EMAILS`) |
-| **Platform** | Auth, Demo Login & Reset | Register, login, 1-click evaluator login, Brevo password reset, isolation | `/login`, `/signup`, `/forgot-password`, `/reset-password` | Deterministic JWT/`bcrypt` + Brevo HTTPS | Partial (needs `BREVO_API_KEY` for reset emails) |
+</div>
 
 ---
 
-## Screenshots
+## Why Orchestrix
 
-Verified captures from the pixel-beige UI in `docs/screenshots/`:
+Event planning breaks down because strategy, budgets, task dependencies, vendor sourcing, and creative assets live in disconnected spreadsheets and chat threads. Generic AI chat can draft a checklist, but it routinely invents impossible timelines, exceeds budgets without noticing, and leaves the user to rebuild everything manually.
 
-| Landing Page | Dashboard |
-| :---: | :---: |
-| ![Landing Page](docs/screenshots/landing-page.png) | ![Dashboard](docs/screenshots/dashboard.png) |
+Orchestrix solves this by separating **creative reasoning** from **deterministic math**. Three specialized AI agents collaborate to draft strategy, execution schedules, and risk audits, and every plan is checked by **PlanForge**, a deterministic solver built with Google OR-Tools and dependency graph validation. Everything persists in one workspace from the first conversation through event-day execution.
 
-| Event Planner | Three-Agent Handoff Trace |
-| :---: | :---: |
-| ![Event Planner](docs/screenshots/event-planner.png) | ![Agent Handoff Trace](docs/screenshots/agent-handoff-trace.png) |
+---
 
-| Budget Management | Task Checklist |
-| :---: | :---: |
-| ![Budget Management](docs/screenshots/budget-management.png) | ![Task Checklist](docs/screenshots/task-checklist.png) |
+## Visual Product Journey
 
-| Vendor Directory | Creative Studio Canvas |
-| :---: | :---: |
-| ![Vendor Directory](docs/screenshots/vendor-directory.png) | ![Creative Studio Canvas](docs/screenshots/creative-studio-canvas.png) |
+### 1. Conversational, Voice, Classic AI, and Manual Planning
+Talk naturally in English, Hindi, Marathi, or Hinglish using real-time **Gemini Live** bidirectional audio, chat in text mode, use the structured AI form, or build a deterministic baseline manually. A live event brief updates beside the conversation as requirements are extracted.
 
-| Creative Studio Theme & Decor | Showcase & Support |
-| :---: | :---: |
-| ![Creative Studio Theme](docs/screenshots/creative-studio-theme.png) | ![Showcase & Support](docs/screenshots/showcase-support.png) |
+<img src="docs/screenshots/event-planner.jpg" alt="Orchestrix Event Planner with Conversational, Voice, Classic AI, and Manual Modes" width="100%" />
+
+### 2. Three-Agent Collaboration Trace
+Watch the full handoff in real time: **Mastermind** sets the strategic direction, **Workhorse** builds the budget and dependency-linked tasks, and **Devil's Advocate** audits the draft for blind spots and financial exposure.
+
+<img src="docs/screenshots/agent-handoff-trace.png" alt="Three-Agent Handoff Trace showing Mastermind, Workhorse, and Devil's Advocate" width="100%" />
+
+### 3. Execution Workspace: Budget, Tasks, and Vendors
+Track ceiling, allocated, spent, and remaining funds across categories, manage priority and status-filtered tasks, and discover real nearby businesses via **Google Places API (New)** with lazy Place Details for phone numbers and websites.
+
+<table>
+  <tr>
+    <td width="50%">
+      <img src="docs/screenshots/budget-management.png" alt="Budget Allocation and Category Table" width="100%" />
+      <p align="center"><sub><b>Budget Command</b>: Ceiling, allocation, and category spend tracking</sub></p>
+    </td>
+    <td width="50%">
+      <img src="docs/screenshots/task-checklist.png" alt="Task Checklist and Dependencies" width="100%" />
+      <p align="center"><sub><b>Task Execution</b>: Status, priority, and deadline management</sub></p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%">
+      <img src="docs/screenshots/vendor-directory.png" alt="Vendor Directory and Google Places Discovery" width="100%" />
+      <p align="center"><sub><b>Vendor Marketplace</b>: Saved vendor checklist and Google Places lookup</sub></p>
+    </td>
+    <td width="50%">
+      <img src="docs/screenshots/showcase.png" alt="Showcase Gallery and Support Center" width="100%" />
+      <p align="center"><sub><b>Showcase & Support</b>: Event inspiration, before/after views, and support tickets</sub></p>
+    </td>
+  </tr>
+</table>
+
+### 4. Creative Studio: Canvas Editor and AI Visual Concepts
+Design invitations and posters in a three-pane Canva-style editor (with 6 built-in templates including Marathi and Hindi Devanagari wedding invites, layer ordering, snap guides, and PNG/JPG/PDF export), or generate AI theme directions and stage/decor visual previews powered by **Cloudflare Workers AI (FLUX.1 schnell)** with Gemini fallback.
+
+<table>
+  <tr>
+    <td width="50%">
+      <img src="docs/screenshots/creative-studio.png" alt="Creative Studio Canvas Editor" width="100%" />
+      <p align="center"><sub><b>Invitation & Poster Canvas</b>: Layers, fonts, shapes, and multi-format export</sub></p>
+    </td>
+    <td width="50%">
+      <img src="docs/screenshots/1.png" alt="Creative Studio AI Visual Concepts" width="100%" />
+      <p align="center"><sub><b>AI Visual Concepts</b>: App-drawn titles over generated stage concepts</sub></p>
+    </td>
+  </tr>
+</table>
 
 ---
 
 ## How the Three Agents Work
 
-`backend/app/services/agent_orchestrator.py` runs up to three sequential prompt roles with Pydantic JSON validation:
-
-- **Mastermind:** Produces event vision, key pillars, milestones, recommended categories, and overlooked requirements (such as permits, power backup, or weather contingency).
-- **Workhorse:** Converts the strategy into structured budget categories (preserving user-entered mandatory expenses), tasks with durations and `dependency_ids`, and unverified vendor placeholders.
-- **Devil's Advocate:** Audits the draft for budget shortfalls, missing mandatory constraints, tight vendor lead times, and schedule overlaps, returning severity-ranked risks (`critical`, `high`, `medium`, `low`). If `requires_revision` is set, Workhorse revises and Devil's Advocate re-audits up to `MAX_REVISION_ATTEMPTS = 2`.
+Every AI-generated plan runs through a structured three-stage pipeline before it is saved or applied:
 
 ```mermaid
 flowchart LR
-    REQ["Planner Input<br/>(Voice, Chat, or Form)"] --> MM["1. Mastermind<br/>Strategy & Overlooked Needs"]
-    MM --> WH["2. Workhorse<br/>Budgets, Tasks & Vendors"]
-    WH --> DA["3. Devil's Advocate<br/>Risk Audit & Revision Check"]
-    DA -->|requires_revision <= 2| WH
-    DA -->|Draft Ready| PF["PlanForge Deterministic Checks<br/>OR-Tools CP-SAT + Topological Sort"]
-    PF -->|Feasible| SAVE["Organizer Reviews & Saves Event"]
-    PF -->|Infeasible| WARN["Surfaces Shortfalls / Conflicts"]
+    U["User Input<br/>(Voice, Chat, or Form)"] --> M["1. Mastermind<br/>Strategic framing & pillars"]
+    M --> W["2. Workhorse<br/>Budget, tasks & dependencies"]
+    W --> D["3. Devil's Advocate<br/>Risks, delays & hidden costs"]
+    D --> PF["PlanForge Validator<br/>OR-Tools CP-SAT + DAG check"]
+    PF -->|Feasible| S["Persist Event & Version History"]
+    PF -->|Infeasible| R["Return Errors & Block Invalid Replan"]
+    U -.->|Groq unavailable| FB["Deterministic Fallback Planner"]
+    FB --> PF
 ```
 
----
-
-## Why It Is Trustworthy
-
-- **Deterministic Budget Engine (`backend/app/planforge/budget_engine.py`):** Uses Google OR-Tools `CP-SAT` (`ortools.sat.python.cp_model`) to enforce a positive ceiling, preserve `is_mandatory` categories, lock `is_fixed` costs against silent reductions, and block allocations where mandatory spend exceeds `total_budget`.
-- **Deterministic Schedule Engine (`backend/app/planforge/scheduling_engine.py`):** Runs Kahn topological sorting on `dependency_ids` to reject circular dependencies, computes earliest feasible start/end dates from `duration_days`, and flags `impossible_deadlines` when a task finishes after `due_date` or `event_date`.
-- **Financial Exposure & Infeasible-Block on Replans (`replan_service.py`):** Computes live exposure as paid expenses plus `booked` or `confirmed` vendor commitments. `POST /api/v1/events/{event_id}/replan/preview` never mutates the database, and `POST /api/v1/events/{event_id}/replan/accept` re-runs validation and blocks any revision that falls below committed exposure or breaks schedule constraints.
-- **Explicit Fallback Mode:** When `GROQ_API_KEY` is missing or unavailable, the orchestrator executes a deterministic 3-stage template fallback, sets `is_ai_generated: false`, and displays a notice in the UI. All AI budget splits and vendor notes are labeled as unverified estimates.
+1. **Mastermind** (Strategy): Frames event pillars, tone, critical milestones, and high-level trade-offs tailored to event type, location, guest count, and budget.
+2. **Workhorse** (Execution): Translates strategy into concrete budget categories, cost ceilings, and tasks with realistic deadlines and task dependencies.
+3. **Devil's Advocate** (Risk Audit): Reviews the draft to surface logistical bottlenecks, weather or AV contingencies, and financial exposure before the user commits.
+4. **PlanForge** (Deterministic Truth Layer): Runs outside the LLM using **Google OR-Tools** and topological sorting (Kahn's algorithm) to check budget conservation, non-negative costs, acyclic task dependencies, deadline ordering, and financial exposure. If Groq is unreachable, a deterministic fallback produces a valid baseline plan that passes the exact same checks.
 
 ---
 
-## Try It in 60 Seconds
+## Feature Showcase
 
-1. **Sign in:** Open <https://frontend-chi-pied-48.vercel.app/login> and click **Quick Evaluator Login** (`evaluator@orchestrix.ai` / `OrchestrixDemo@2026`), or create your own account.
-2. **Generate and inspect a plan:** Go to **Planner** (`/planner`), enter an event (or use the conversational/voice planner), click **Generate Plan**, and inspect the `Mastermind -> Workhorse -> Devil's Advocate` handoff, severity-sorted risks, and PlanForge checks before saving.
-3. **Test a replan block or budget change:** Open **AI Workspace** (`/workspace`) and preview a sharp budget cut below mandatory/committed spend to see PlanForge block acceptance, or explore **Budget** (`/budget`), **Vendors** (`/vendors`), **Event Day** (`/event-day`), and **Creative Studio** (`/creative`).
+| Area | Implemented Capabilities |
+| :--- | :--- |
+| **AI & Hybrid Planning** | Conversational AI planner, Classic AI form, Manual deterministic baseline, and Hybrid editing with live brief extraction (`POST /api/v1/planner/generate`). |
+| **Voice Planning** | Real-time bidirectional audio streaming via **Gemini Live** ephemeral tokens (`POST /api/v1/planner/live-token`) with barge-in interruption and English, Hindi, Marathi, and Hinglish support. |
+| **AI Workspace & History** | Replan preview showing budget and task diffs before applying changes, feasibility blocking on invalid replans, and version history snapshots. |
+| **Execution & Event-Day** | Budget summary and category table, priority/status tasks, interactive timeline, and Event-Day Command Center with hourly run-of-show, overdue alerts, and contingency plans. |
+| **Vendor Discovery** | Natural-language and location search powered by **Google Places API (New)** with lazy Place Details lookup for phone numbers and websites, plus event-scoped vendor tracking. |
+| **Creative Studio** | Theme & decor generator, moodboards, Canva-style invitation/poster canvas (English, Hindi, Marathi Devanagari), PNG/JPG/PDF export, and optional AI visual previews. |
+| **Showcase & Support** | Event gallery, before-and-after transformations, customer stories, reviews, and support ticket tracking (seeded sample showcase items are clearly labeled). |
+| **Auth & Evaluator Demo** | JWT authentication, Brevo email password reset, strict per-user data isolation, and a one-click evaluator demo login seeded with 3 sample events. |
 
----
-
-## How It Was Built
-
-- **Tools & Roles:** **Antigravity** implemented and verified the FastAPI backend, three-agent orchestrator, PlanForge constraint engines, frontend integrations, and automated tests. **Claude** guided the UI direction, design-system avoid-list, and step-by-step frontend redesign prompts. **Groq** runs the three-agent synthesis and replan parsing at runtime (with deterministic fallback).
-- **Contributors:** [@saurabhkun](https://github.com/saurabhkun) and [@samruddhi-space](https://github.com/samruddhi-space).
-- **Order of Work:** Multi-page route separation (`/`, `/login`, `/signup`, workspace routes) -> pixel-beige retro design system -> Steps 1 to 4 frontend redesign (Auth, Dashboard, Planner/Workspace, Settings/Budget/Vendors) -> Google Places vendor discovery, Brevo password reset, Conversational/Gemini Live voice planner, Event-Day Assistant, Creative Studio canvas editor, and one-click evaluator login.
-- **Mistakes Caught Along the Way:**
-  - Removed a Settings diagnostic panel that hardcoded `"SQLite"` even when connected to PostgreSQL.
-  - Removed duplicate risk rendering on the Dashboard and fixed mismatched `v1` vs `v2` budget totals on the landing page.
-  - Added explicit `is_ai_generated: false` fallback banners and `"unverified estimates"` notices so untested AI outputs are never presented as confirmed quotes.
-  - Fixed `event_service.py` omitting `preferences` in event summary responses, plus 6 Creative Studio canvas QA defects (upload gallery overwrite, locked-element edits, inline text undo, mobile auto-fit zoom, `object-cover` export, and autosave list sync).
+For the full route-by-route verification matrix, see [docs/FEATURES.md](docs/FEATURES.md).
 
 ---
 
-## Key Prompts
-
-Six real prompts from runtime and development (see [PROMPTS.md](PROMPTS.md) for the full prompt log and JSON schemas):
-
-1. **Runtime: Mastermind (`backend/app/services/agent_orchestrator.py`):**
-   > `You are MASTERMIND (Agent 1: Event Strategist) in Orchestrix AI. Understand the organizer's requirements, design a cohesive event strategy, and identify critical requirements the user may have overlooked (permits, power backup, dietary needs, contingency, accessibility, weather backup). Respond ONLY with valid JSON.`
-   - Produced: Structured `MastermindStrategy` JSON (pillars, missed requirements, recommended categories, milestones).
-2. **Runtime: Workhorse (`backend/app/services/agent_orchestrator.py`):**
-   > `You are WORKHORSE (Agent 2: Execution Planner) in Orchestrix AI. Convert the event strategy into a concrete execution plan with INR budget allocations, actionable tasks with prerequisite dependency indices, staggered deadlines before the event date, and unconfirmed vendor resource categories. Never invent real vendor names or confirmed prices. Respond ONLY with valid JSON.`
-   - Produced: `ExecutionPlan` JSON passed to PlanForge for OR-Tools budget and Kahn schedule validation.
-3. **Runtime: Devil's Advocate (`backend/app/services/agent_orchestrator.py`):**
-   > `You are DEVIL'S ADVOCATE (Agent 3: Critical Reviewer) in Orchestrix AI. Independently critique the proposed event plan. DO NOT rubber-stamp or approve plans blindly. Hunt for budget overruns, underestimated per-guest costs, missing mandatory items, unrealistic deadlines, missing dependencies, vendor bottlenecks, and guest-count/location risks. Respond ONLY with valid JSON.`
-   - Produced: `DevilsAdvocateReview` with severity-ranked risks and bounded revision triggers (`<= 2` rounds).
-4. **Build: Pixel-Beige Visual Direction:**
-   > `THEME: beige, Gen Z, pixel-retro, like a playful planning game, but still a usable product. COLOURS (define as tokens, remove all the dark green): Background #F3E9D7, Cards #FBF5E9, Text and borders #1F1A17, Primary accent #FF6B35, Secondary #B8A1FF, Success #A8D5A2, Risk #D93A2B.`
-   - Produced: Replaced the earlier dark-green/serif aesthetic with unified retro design tokens and `8bit` UI primitives.
-5. **Build: Step 3 Event Creation & Workspace:**
-   > `While generating, show one honest working state. No fake per-agent progress or percentages. Result: show Mastermind, Workhorse and Devil's Advocate as a handoff using the real agent trace, not three identical cards. Say clearly when the deterministic fallback was used, and keep the "estimates are unverified" notice.`
-   - Produced: Honest single-spinner generation, real sequential agent handoff view, and explicit fallback/unverified notices in `EventPlannerFlow.tsx` and `AIWorkspace.tsx`.
-6. **Build: Step 4 Settings, Budget & Vendors:**
-   > `Settings: rename to "Event Settings". Remove the System Diagnostic panel (it hardcodes "SQLite"). Under the form, say plainly that saving updates event details but does not re-plan budgets or task dates, and link to Workspace for re-planning.`
-   - Produced: Accurate Event Settings copy, mobile-friendly budget tables with text alternatives for charts, and comparable vendor tables.
-
----
-
-## Run Locally
-
-### 1. Backend
-
-```powershell
-cd backend
-python -m venv .venv
-.\.venv\Scripts\Activate.ps1
-python -m pip install -r requirements.txt
-Copy-Item ..\.env.example .env
-alembic upgrade head
-python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
-```
-
-- Health endpoint: <http://127.0.0.1:8000/api/health>
-- OpenAPI docs: <http://127.0.0.1:8000/api/docs>
-
-### 2. Frontend
-
-```powershell
-cd frontend
-npm ci
-npm run dev
-```
-
-- Local app URL: <http://localhost:5173> (Vite proxies `/api` to `http://localhost:8000` when `VITE_API_URL` is unset).
-
-### 3. Environment Variables (No Secrets)
-
-```dotenv
-DATABASE_URL=sqlite:///./orchestrix.db
-JWT_SECRET_KEY=replace_with_a_strong_random_secret
-CORS_ORIGINS=http://localhost:5173,http://127.0.0.1:5173
-COOKIE_SECURE=false
-COOKIE_SAMESITE=lax
-
-# Optional external services (fallbacks active when omitted)
-GROQ_API_KEY=your_groq_api_key_here
-CLOUDFLARE_ACCOUNT_ID=your_cloudflare_account_id_here
-CLOUDFLARE_API_TOKEN=your_cloudflare_api_token_here
-CLOUDFLARE_IMAGE_MODEL=@cf/black-forest-labs/flux-1-schnell
-GEMINI_API_KEY=your_gemini_api_key_here
-GOOGLE_MAPS_API_KEY=your_google_maps_api_key_here
-BREVO_API_KEY=your_brevo_api_key_here
-MAIL_FROM=no-reply@example.com
-FRONTEND_URL=http://localhost:5173
-ADMIN_EMAILS=admin@example.com
-```
-
-### 4. Tests and Build
-
-- **Backend tests (`backend/`):** `python -m pytest tests/ -q` (run inside an activated `.venv` with `alembic` installed; in the latest verification run with `test_deployment_config.py` excluded due to global Python's `alembic` folder name collision, **123 tests passed**, `0` failed).
-- **Frontend lint & build (`frontend/`):** `npm run lint` (`0` errors, `30` warnings) and `npm run build` (`tsc -b && vite build` passed).
-- **Frontend unit tests (`frontend/`):** `node --test tests/voiceFixes.test.mjs tests/creativeEditor.test.mjs` (`4` passed, `0` failed).
-
----
-
-## Architecture and Tech Stack
+## Technical Architecture
 
 ```mermaid
 flowchart TB
-    SPA["React 19 + TypeScript + Vite SPA<br/>Tailwind CSS v4, Canvas Studio, AudioWorklet"] -->|"/api/v1 REST + Cookie / Bearer JWT"| API["FastAPI Backend"]
-    SPA -.->|"Ephemeral Token WebSocket"| LIVE["Gemini Live API"]
+    subgraph Client["Frontend (React 19 + Vite + Tailwind CSS v4)"]
+        UI["Pixel-Beige UI & Canvas Studio"]
+        WS["AudioWorklet + WebSocket Client"]
+    end
 
-    API --> AUTH["Auth, Demo Login, Reset & Admin Guard<br/>PyJWT HS256 + bcrypt + Brevo"]
-    AUTH --> SVC["Services: events, replan, financial,<br/>event_day, creative_studio, vendor_discovery, community"]
+    subgraph API["Backend (FastAPI + SQLAlchemy)"]
+        AUTH["Auth, JWT & Brevo Password Reset"]
+        ORCH["3-Agent Orchestrator & Replan Service"]
+        PF["PlanForge Solver (OR-Tools + DAG)"]
+        VEND["Google Places Service (Lazy Details)"]
+        CR["Creative Studio Image Proxy"]
+    end
 
-    SVC --> ORCH["agent_orchestrator<br/>Groq SDK or 3-Stage Fallback"]
-    SVC --> EXT["Google Places (New) & Gemini Image Preview"]
-    SVC --> PF["PlanForge: OR-Tools CP-SAT + Kahn Topological Sort"]
-    SVC --> DB["SQLAlchemy 2.0 + Alembic -> SQLite / PostgreSQL"]
+    subgraph External["External Services & Storage"]
+        DB[("PostgreSQL / SQLite")]
+        GROQ["Groq LLM API"]
+        GEM["Google Gemini Live API"]
+        CF["Cloudflare Workers AI (FLUX.1 schnell)"]
+        GMAP["Google Places API (New)"]
+    end
+
+    UI -->|REST JSON| AUTH
+    UI -->|REST JSON| ORCH
+    UI -->|REST JSON| VEND
+    UI -->|REST JSON| CR
+    WS -->|Ephemeral Token| ORCH
+    WS <-->|Bidirectional Audio| GEM
+    ORCH --> GROQ
+    ORCH --> PF
+    VEND --> GMAP
+    CR --> CF
+    CR -.->|Fallback| GEM
+    AUTH --> DB
+    ORCH --> DB
+    VEND --> DB
 ```
 
-| Layer | Stack |
+---
+
+## Technology Stack
+
+| Layer | Technologies Verified in Repository |
 | :--- | :--- |
-| **Frontend** | React 19, TypeScript 6, Vite 8, Tailwind CSS v4, React Router v7, Recharts 3, Framer Motion, HTML5 Canvas, AudioWorklet, Oxlint |
-| **Backend** | Python 3.12, FastAPI 0.115.5, Pydantic v2, SQLAlchemy 2.0, Alembic 1.14, PyJWT, bcrypt, `httpx` |
-| **AI & Solvers** | Groq SDK (`meta-llama/llama-4-scout-17b-16e-instruct` + fallback models), Cloudflare Workers AI (`@cf/black-forest-labs/flux-1-schnell`), Gemini Live & `gemini-2.5-flash-image` fallback, Google Places (New), Google OR-Tools 9.12 (`cp_model`), Kahn topological sort |
-| **Database & Hosting** | PostgreSQL (`psycopg[binary]`) in production, SQLite locally, Vercel (frontend), Render (backend) |
+| **Frontend** | React 19, TypeScript, Vite 8, Tailwind CSS v4, React Router 7, Recharts 3, Framer Motion, Lucide React |
+| **Backend** | Python, FastAPI 0.115, SQLAlchemy 2.0, Alembic 1.14, Pydantic v2, Google OR-Tools 9.12, HTTPX |
+| **AI & Voice** | Groq Python SDK (`groq`), Google GenAI SDK (`google-genai` for Gemini Live ephemeral tokens), Cloudflare Workers AI (`@cf/black-forest-labs/flux-1-schnell`) |
+| **Maps & Email** | Google Places API (New) Text Search & lazy Place Details, Brevo transactional email API |
+| **Database & Hosting** | PostgreSQL (Supabase / Render via `psycopg`) or local SQLite, Vercel (frontend), Render (backend) |
 
 ---
 
-## Deployment
+## Getting Started
 
-- **Production Split Setup (Current):**
-  - **Frontend (`frontend/vercel.json`):** Deployed on Vercel with SPA fallback rewrites (`/(.*) -> /index.html`) and `VITE_API_URL=https://orchestrix-api-5wfl.onrender.com`.
-  - **Backend (`render.yaml`):** Deployed on Render Python `3.12.8` with build command `pip install --upgrade pip && pip install -r requirements.txt`, start command `alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port $PORT`, health check `/api/health`, `COOKIE_SECURE="true"`, `COOKIE_SAMESITE="none"`, hosted PostgreSQL `DATABASE_URL`, `JWT_SECRET_KEY`, `CORS_ORIGINS`, and optional `GROQ_API_KEY` / `GEMINI_API_KEY` / `GOOGLE_MAPS_API_KEY` / `BREVO_API_KEY`.
-- **Single-Repo Vercel Alternative (`vercel.json` + `api/index.py`):** Builds `frontend/dist` and routes `/api/*` to the FastAPI ASGI wrapper in `api/index.py`, storing replan preview tokens in `replan_previews`.
+### 1. Clone and configure environment variables
+
+```bash
+git clone https://github.com/saurabhkun/Orchestrix.git
+cd Orchestrix
+cp .env.example backend/.env
+```
+
+Never commit real `.env` files. All configuration keys from `.env.example`:
+
+| Variable | Purpose | Required |
+| :--- | :--- | :--- |
+| `GROQ_API_KEY` | Powers Mastermind, Workhorse, Devil's Advocate, and conversational planning (falls back deterministically if unset) | Recommended |
+| `GEMINI_API_KEY` | Mints single-use ephemeral tokens for Gemini Live voice and optional fallback image generation | Optional |
+| `GEMINI_LIVE_MODEL` | Gemini Live model identifier | Optional |
+| `CLOUDFLARE_ACCOUNT_ID` | Cloudflare account ID for Workers AI image previews | Optional |
+| `CLOUDFLARE_API_TOKEN` | Cloudflare API token for `@cf/black-forest-labs/flux-1-schnell` | Optional |
+| `CLOUDFLARE_IMAGE_MODEL` | Override image model ID (defaults to FLUX.1 schnell) | Optional |
+| `GOOGLE_MAPS_API_KEY` | Enables real vendor search via Google Places API (New) | Optional |
+| `GOOGLE_PLACES_INCLUDE_RATING` | Toggles Enterprise-tier rating/review fields in Places search | Optional |
+| `DATABASE_URL` | PostgreSQL connection string (defaults to local SQLite if omitted) | Recommended |
+| `JWT_SECRET_KEY` | Signing secret for session and password-reset JWTs | Required in prod |
+| `CORS_ORIGINS` | Comma-separated allowed frontend origins | Required in prod |
+| `BREVO_API_KEY` | Enables transactional password-reset emails via Brevo | Optional |
+| `MAIL_FROM` | Verified sender address for Brevo | Optional |
+| `FRONTEND_URL` | Base URL used in password-reset email links | Optional |
+| `ADMIN_EMAILS` | Comma-separated admin emails for Showcase & Support moderation | Optional |
+
+### 2. Run the Backend
+
+```bash
+cd backend
+python -m venv .venv
+.venv\Scripts\activate      # Windows (or source .venv/bin/activate on macOS/Linux)
+pip install -r requirements.txt
+uvicorn app.main:app --reload --port 8000
+```
+
+Run backend tests:
+
+```bash
+cd backend
+pytest
+```
+
+### 3. Run the Frontend
+
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+Build and lint frontend:
+
+```bash
+cd frontend
+npm run lint
+npm run build
+```
 
 ---
 
-## Limitations and Next Steps
+## Project Structure
 
-### Current Limitations
-
-- **Guest Count Not Validated:** Guest count changes can be previewed and applied, but PlanForge does not enforce venue capacity or per-plate catering constraints.
-- **Manual Vendor Checklist & Unverified Quotes:** Google Places search discovers real businesses and contact details, but Google Places does not provide live event package pricing or availability; saved vendor records remain an organizer-maintained checklist, and AI-suggested figures are unverified estimates.
-- **Vercel SQLite Fallback Is Ephemeral:** Without an external PostgreSQL `DATABASE_URL`, the single-repo Vercel serverless setup falls back to `/tmp/orchestrix.db`, which resets across cold instances.
-- **External API Key Dependencies:** Live Groq inference, Cloudflare Workers AI image previews (subject to Cloudflare's daily free-tier neuron limit), Gemini Live voice/image fallback, Google Places lookups, and Brevo reset emails require their respective environment keys.
-
-### Next Steps
-
-- Add per-guest catering and venue capacity constraints to PlanForge.
-- Connect Event-Day overdue alerts to scheduled email and push notifications.
-- Export complete PDF/CSV event dossiers (budget tables, topological timeline, and run-of-show) alongside Creative Studio's PNG/JPG/PDF exports.
-- Add multi-organizer collaboration and vendor quote attachment storage.
+```text
+Orchestrix/
+├── api/                  # Vercel serverless entrypoint wrapper
+├── backend/
+│   ├── app/
+│   │   ├── api/          # FastAPI v1 routes (auth, events, planner, workspace, budget, tasks, vendors, event_day, creative, showcase)
+│   │   ├── core/         # Settings, security, rate limiting, database engine
+│   │   ├── models/       # SQLAlchemy ORM models
+│   │   ├── planforge/    # Deterministic OR-Tools & dependency graph validator
+│   │   ├── schemas/      # Pydantic request/response schemas
+│   │   └── services/     # 3-agent orchestrator, Groq/Gemini/Cloudflare/Google Places services
+│   ├── alembic/          # Database migrations
+│   └── tests/            # Pytest test suite
+├── docs/
+│   ├── FEATURES.md       # Detailed feature & verification matrix
+│   └── screenshots/      # UI screenshots used in documentation
+├── frontend/
+│   ├── public/           # Static assets and AudioWorklet PCM processor
+│   └── src/
+│       ├── components/   # Retro UI primitives, Creative Studio editor, Planner panels
+│       ├── hooks/        # Gemini Live voice hook and state helpers
+│       ├── pages/        # Route pages (Dashboard, Planner, Workspace, Budget, Tasks, Vendors, EventDay, Creative, Showcase)
+│       └── services/     # Typed API client
+├── PROMPTS.md            # Runtime and build prompts log
+├── render.yaml           # Render backend deployment config
+└── vercel.json           # Vercel frontend deployment config
+```
 
 ---
 
-## Contributors
+## Evaluator Demo Walkthrough
 
-- [@saurabhkun](https://github.com/saurabhkun)
-- [@samruddhi-space](https://github.com/samruddhi-space)
+Judges can explore the live deployment without creating an account from scratch:
+
+1. Open the [Live App](https://frontend-chi-pied-48.vercel.app) and click **Login** (or visit `/login`).
+2. Click the **Quick Evaluator Login** button on the sign-in screen to authenticate into the pre-seeded evaluator workspace (no password typing required).
+3. Browse the **3 preloaded sample events** (`TechNova 2027`, `Aarav & Ananya Wedding`, and `Riya's 21st Birthday`) across **Dashboard**, **Budget**, **Tasks**, and **Vendors**.
+4. Open **Event Planner** (`/planner`) to test **Conversational AI**, **Start Live Voice**, or **Classic AI** and inspect the **Mastermind -> Workhorse -> Devil's Advocate** handoff trace.
+5. Open **AI Workspace** (`/workspace`) to preview a replan diff and see **PlanForge** enforce budget and dependency rules before saving.
+6. Open **Creative Studio** (`/creative`) to customize an invitation template or generate an AI visual concept.
+7. Open **Event Day** (`/event-day`) to test the hourly run-of-show, live checklist, and contingency assistant.
+
+---
+
+## Known Limitations & Documentation
+
+- **External API keys**: Live Groq inference, Gemini Live voice, Google Places contact lookup, Cloudflare AI image generation, and Brevo email delivery require valid server-side API keys. When Groq is unavailable, Orchestrix uses its deterministic fallback planner and surfaces this transparently in the UI.
+- **Vendor pricing & availability**: Google Places returns real business metadata (name, address, coordinates, phone, website when available) rather than live vendor quotes or availability; pricing and booking status are tracked manually per event.
+- **Additional docs**: See [PROMPTS.md](PROMPTS.md) for the runtime agent prompts and build prompt log, and [docs/FEATURES.md](docs/FEATURES.md) for the complete feature inventory.
+
+---
+
+## Team & Credits
+
+Built for the hackathon by:
+
+- **Saurabh** ([@saurabhkun](https://github.com/saurabhkun))
+- **Samruddhi** ([@samruddhi-space](https://github.com/samruddhi-space))
