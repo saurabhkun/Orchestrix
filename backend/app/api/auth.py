@@ -30,6 +30,7 @@ from app.core.security import (
     verify_password_reset_token,
 )
 from app.core.auth import get_current_user, set_auth_cookie, clear_auth_cookie
+from app.services.demo_seed_service import seed_evaluator_sample_event_if_empty
 from app.services.email_service import (
     build_password_reset_url,
     is_email_delivery_configured,
@@ -159,6 +160,9 @@ def login(data: UserLogin, response: Response, db: Session = Depends(get_db)):
             headers={"WWW-Authenticate": "Bearer"},
         )
 
+    if clean_email == DEMO_EVALUATOR_EMAIL:
+        seed_evaluator_sample_event_if_empty(db, user)
+
     access_token = create_access_token(data={"sub": user.id, "email": user.email})
     set_auth_cookie(response, access_token)
 
@@ -173,6 +177,7 @@ def login(data: UserLogin, response: Response, db: Session = Depends(get_db)):
 def demo_login(response: Response, db: Session = Depends(get_db)):
     """One-click sign-in for hackathon evaluators using the shared demo account."""
     user = ensure_demo_evaluator_user(db)
+    seed_evaluator_sample_event_if_empty(db, user)
     access_token = create_access_token(data={"sub": user.id, "email": user.email})
     set_auth_cookie(response, access_token)
 

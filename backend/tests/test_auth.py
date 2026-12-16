@@ -331,3 +331,87 @@ class TestCrossUserDataIsolation:
         )
         assert manual_resp.status_code == 200
         assert manual_resp.json()["user"]["email"] == "evaluator@orchestrix.ai"
+
+    def test_evaluator_seed_runs_once_is_idempotent_and_isolates_other_users(self, client):
+        """Sample event is seeded once for evaluator only, never duplicated, and never leaks."""
+        other_token = register_user(client, "other-user@example.com", "Other User")
+        other_events_before = client.get(
+            "/api/v1/events/",
+            headers={"Authorization": f"Bearer {other_token}"},
+        )
+        assert other_events_before.status_code == 200
+        assert other_events_before.json() == []
+
+        # First demo-login seeds exactly one sample event
+        first_demo = client.post("/api/v1/auth/demo-login")
+        assert first_demo.status_code == 200
+        eval_token = first_demo.json()["access_token"]
+        eval_headers = {"Authorization": f"Bearer {eval_token}"}
+
+        events_resp = client.get("/api/v1/events/", headers=eval_headers)
+        assert events_resp.status_code == 200
+        events = events_resp.json()
+        assert len(events) == 1
+        ev = events[0]
+        assert ev["name"] == "Royal Garden Wedding"
+        assert ev["guest_count"] == 250
+        assert ev["total_budget"] == 500000.0
+        assert "Sample data" in (ev.get("description") or "")
+
+        event_id = ev["id"]
+
+        # Budget categories & expenses
+        budget_resp = client.get(f"/api/v1/events/{event_id}/budget/", headers=eval_headers)
+        assert budget_resp.status_code == 200
+        budget_data = budget_resp.json()
+        assert len(budget_data["categories"]) == 3
+
+        expenses_resp = client.get(f"/api/v1/events/{event_id}/budget/expenses", headers=eval_headers)
+        assert expenses_resp.status_code == 200
+        assert len(expenses_resp.json()) >= 1
+
+        # Tasks have dependencies and future deadlines (none overdue)
+        tasks_resp = client.get(f"/api/v1/events/{event_id}/tasks/", headers=eval_headers)
+        assert tasks_resp.status_code == 200
+        tasks = tasks_resp.json()
+        assert len(tasks) >= 4
+        assert any(t["dependency_ids"] for t in tasks)
+        assert all(t["status"] != "overdue" for t in tasks)
+
+        # Vendors with multiple statuses
+        vendors_resp = client.get(f"/api/v1/events/{event_id}/vendors/", headers=eval_headers)
+        assert vendors_resp.status_code == 200
+        vendors = vendors_resp.json()
+        assert len({v["booking_status"] for v in vendors}) >= 3
+
+        # Plan details mark is_ai_generated=False and include the AV buffer risk
+        plan_resp = client.get(f"/api/v1/events/{event_id}/plan-details", headers=eval_headers)
+        assert plan_resp.status_code == 200
+        plan_data = plan_resp.json()
+        assert plan_data["is_ai_generated"] is False
+        risks = plan_data["agent_workflow"]["risks"]
+        assert any("AV setup has no buffer before guest arrival" in r["description"] for r in risks)
+
+        # Second demo-login & manual password login do NOT duplicate the seeded event
+        assert client.post("/api/v1/auth/demo-login").status_code == 200
+        assert client.post(
+            "/api/v1/auth/login",
+            json={"email": "evaluator@orchestrix.ai", "password": "OrchestrixDemo@2026"},
+        ).status_code == 200
+
+        events_after = client.get("/api/v1/events/", headers=eval_headers)
+        assert events_after.status_code == 200
+        assert len(events_after.json()) == 1
+
+        # Other user remains completely unaffected and cannot access evaluator's event
+        other_events_after = client.get(
+            "/api/v1/events/",
+            headers={"Authorization": f"Bearer {other_token}"},
+        )
+        assert other_events_after.status_code == 200
+        assert other_events_after.json() == []
+        forbidden = client.get(
+            f"/api/v1/events/{event_id}",
+            headers={"Authorization": f"Bearer {other_token}"},
+        )
+        assert forbidden.status_code == 404
