@@ -333,7 +333,7 @@ class TestCrossUserDataIsolation:
         assert manual_resp.json()["user"]["email"] == "evaluator@orchestrix.ai"
 
     def test_evaluator_seed_runs_once_is_idempotent_and_isolates_other_users(self, client):
-        """Sample event is seeded once for evaluator only, never duplicated, and never leaks."""
+        """3 realistic demo events are seeded once for evaluator only, never duplicated, and never leak."""
         other_token = register_user(client, "other-user@example.com", "Other User")
         other_events_before = client.get(
             "/api/v1/events/",
@@ -342,7 +342,7 @@ class TestCrossUserDataIsolation:
         assert other_events_before.status_code == 200
         assert other_events_before.json() == []
 
-        # First demo-login seeds exactly one sample event
+        # First demo-login seeds 3 realistic demo events
         first_demo = client.post("/api/v1/auth/demo-login")
         assert first_demo.status_code == 200
         eval_token = first_demo.json()["access_token"]
@@ -351,48 +351,53 @@ class TestCrossUserDataIsolation:
         events_resp = client.get("/api/v1/events/", headers=eval_headers)
         assert events_resp.status_code == 200
         events = events_resp.json()
-        assert len(events) == 1
-        ev = events[0]
-        assert ev["name"] == "Royal Garden Wedding"
-        assert ev["guest_count"] == 250
-        assert ev["total_budget"] == 500000.0
-        assert "Sample data" in (ev.get("description") or "")
+        assert len(events) == 3
 
-        event_id = ev["id"]
+        by_name = {ev["name"]: ev for ev in events}
+        assert set(by_name.keys()) == {
+            "TechNova 2027",
+            "Aarav & Ananya Wedding",
+            "Riya's 21st Birthday",
+        }
+        assert by_name["TechNova 2027"]["guest_count"] == 500
+        assert by_name["TechNova 2027"]["total_budget"] == 300000.0
+        assert by_name["Aarav & Ananya Wedding"]["guest_count"] == 300
+        assert by_name["Aarav & Ananya Wedding"]["total_budget"] == 1500000.0
+        assert by_name["Riya's 21st Birthday"]["guest_count"] == 80
+        assert by_name["Riya's 21st Birthday"]["total_budget"] == 150000.0
 
-        # Budget categories & expenses
-        budget_resp = client.get(f"/api/v1/events/{event_id}/budget/", headers=eval_headers)
-        assert budget_resp.status_code == 200
-        budget_data = budget_resp.json()
-        assert len(budget_data["categories"]) == 3
+        for ev in events:
+            assert "DEMO DATA" in (ev.get("description") or "")
+            event_id = ev["id"]
 
-        expenses_resp = client.get(f"/api/v1/events/{event_id}/budget/expenses", headers=eval_headers)
-        assert expenses_resp.status_code == 200
-        assert len(expenses_resp.json()) >= 1
+            budget_resp = client.get(f"/api/v1/events/{event_id}/budget/", headers=eval_headers)
+            assert budget_resp.status_code == 200
+            assert len(budget_resp.json()["categories"]) >= 3
 
-        # Tasks have dependencies and future deadlines (none overdue)
-        tasks_resp = client.get(f"/api/v1/events/{event_id}/tasks/", headers=eval_headers)
-        assert tasks_resp.status_code == 200
-        tasks = tasks_resp.json()
-        assert len(tasks) >= 4
-        assert any(t["dependency_ids"] for t in tasks)
-        assert all(t["status"] != "overdue" for t in tasks)
+            expenses_resp = client.get(f"/api/v1/events/{event_id}/budget/expenses", headers=eval_headers)
+            assert expenses_resp.status_code == 200
+            assert len(expenses_resp.json()) >= 1
 
-        # Vendors with multiple statuses
-        vendors_resp = client.get(f"/api/v1/events/{event_id}/vendors/", headers=eval_headers)
-        assert vendors_resp.status_code == 200
-        vendors = vendors_resp.json()
-        assert len({v["booking_status"] for v in vendors}) >= 3
+            tasks_resp = client.get(f"/api/v1/events/{event_id}/tasks/", headers=eval_headers)
+            assert tasks_resp.status_code == 200
+            tasks = tasks_resp.json()
+            assert len(tasks) >= 4
+            assert any(t["dependency_ids"] for t in tasks)
+            assert all(t["status"] != "overdue" for t in tasks)
 
-        # Plan details mark is_ai_generated=False and include the AV buffer risk
-        plan_resp = client.get(f"/api/v1/events/{event_id}/plan-details", headers=eval_headers)
-        assert plan_resp.status_code == 200
-        plan_data = plan_resp.json()
-        assert plan_data["is_ai_generated"] is False
-        risks = plan_data["agent_workflow"]["risks"]
-        assert any("AV setup has no buffer before guest arrival" in r["description"] for r in risks)
+            vendors_resp = client.get(f"/api/v1/events/{event_id}/vendors/", headers=eval_headers)
+            assert vendors_resp.status_code == 200
+            vendors = vendors_resp.json()
+            assert len(vendors) >= 3
+            assert all(v["booking_status"] != "confirmed" for v in vendors)
 
-        # Second demo-login & manual password login do NOT duplicate the seeded event
+            plan_resp = client.get(f"/api/v1/events/{event_id}/plan-details", headers=eval_headers)
+            assert plan_resp.status_code == 200
+            plan_data = plan_resp.json()
+            assert plan_data["is_ai_generated"] is False
+            assert len(plan_data["agent_workflow"]["risks"]) >= 1
+
+        # Second demo-login & manual password login do NOT duplicate seeded events
         assert client.post("/api/v1/auth/demo-login").status_code == 200
         assert client.post(
             "/api/v1/auth/login",
@@ -401,9 +406,9 @@ class TestCrossUserDataIsolation:
 
         events_after = client.get("/api/v1/events/", headers=eval_headers)
         assert events_after.status_code == 200
-        assert len(events_after.json()) == 1
+        assert len(events_after.json()) == 3
 
-        # Other user remains completely unaffected and cannot access evaluator's event
+        # Other user remains completely unaffected and cannot access evaluator's events
         other_events_after = client.get(
             "/api/v1/events/",
             headers={"Authorization": f"Bearer {other_token}"},
@@ -411,7 +416,7 @@ class TestCrossUserDataIsolation:
         assert other_events_after.status_code == 200
         assert other_events_after.json() == []
         forbidden = client.get(
-            f"/api/v1/events/{event_id}",
+            f"/api/v1/events/{events[0]['id']}",
             headers={"Authorization": f"Bearer {other_token}"},
         )
         assert forbidden.status_code == 404

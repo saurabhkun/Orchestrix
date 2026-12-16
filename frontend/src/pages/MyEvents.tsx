@@ -198,6 +198,11 @@ export default function MyEvents() {
                         </div>
 
                         <div className="flex flex-wrap items-center gap-1.5">
+                          {(ev.description?.includes('DEMO DATA') || ev.description?.includes('Sample data')) && (
+                            <Badge variant="secondary" font="mono">
+                              DEMO DATA
+                            </Badge>
+                          )}
                           {isActive && (
                             <Badge variant="default" font="mono">
                               Active workspace
@@ -298,6 +303,11 @@ export default function MyEvents() {
                             </TableCell>
                             <TableCell>
                               <div className="flex flex-wrap items-center gap-1.5">
+                                {(ev.description?.includes('DEMO DATA') || ev.description?.includes('Sample data')) && (
+                                  <Badge variant="secondary" font="mono">
+                                    DEMO DATA
+                                  </Badge>
+                                )}
                                 {isActive && (
                                   <Badge variant="default" font="mono">
                                     Selected

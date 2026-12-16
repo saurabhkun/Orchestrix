@@ -75,13 +75,14 @@ function severityBadgeVariant(severity: UniqueRiskEntry['severity']) {
 }
 
 export default function Dashboard() {
-  const { activeEvent, activeEventId, refreshActiveEvent } = useApp();
+  const { activeEvent, activeEventId, events, setActiveEventId, refreshActiveEvent } = useApp();
   const { showToast } = useToast();
   const navigate = useNavigate();
 
   const [budgetData, setBudgetData] = useState<any>(null);
   const [tasks, setTasks] = useState<any[]>([]);
   const [vendors, setVendors] = useState<any[]>([]);
+  const [activities, setActivities] = useState<any[]>([]);
   const [planDetails, setPlanDetails] = useState<EventPlanDetails | null>(null);
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -92,16 +93,18 @@ export default function Dashboard() {
     setLoading(true);
     setLoadError(null);
     try {
-      const [b, t, v, pd] = await Promise.all([
+      const [b, t, v, pd, act] = await Promise.all([
         api.getBudget(activeEventId),
         api.listTasks(activeEventId),
         api.listVendors(activeEventId),
         api.getPlanDetails(activeEventId).catch(() => null),
+        api.getActivities(activeEventId).catch(() => []),
       ]);
       setBudgetData(b);
       setTasks(t);
       setVendors(v);
       setPlanDetails(pd);
+      setActivities(Array.isArray(act) ? act : []);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Failed to load dashboard data.';
       setLoadError(msg);
@@ -301,14 +304,108 @@ export default function Dashboard() {
       );
     });
 
+  const isDemoEvent = (ev: { description?: string | null }) =>
+    Boolean((ev.description || '').includes('DEMO DATA') || (ev.description || '').includes('Sample data'));
+
+  const portfolioPlannedBudget = events.reduce((sum, ev) => sum + Number(ev.total_budget || 0), 0);
+  const portfolioUpcomingCount = events.filter(
+    (ev) => ev.status !== 'completed' && ev.status !== 'cancelled' && (ev.days_remaining ?? 0) >= 0
+  ).length;
+  const portfolioTotalTasks = events.reduce((sum, ev) => sum + Number(ev.task_count || 0), 0);
+  const portfolioCompletedTasks = events.reduce((sum, ev) => sum + Number(ev.completed_tasks || 0), 0);
+  const portfolioTaskPct =
+    portfolioTotalTasks > 0 ? Math.round((portfolioCompletedTasks / portfolioTotalTasks) * 100) : 0;
+
   return (
     <div className={`${APP_CONTAINER_CLASS} space-y-6`}>
+      {/* Portfolio Summary + Event Switcher Cards */}
+      {events.length > 0 && (
+        <Card className="p-4 sm:p-5 space-y-4">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 pb-3 border-b-2 border-[#1F1A17]">
+            <div>
+              <span className="font-retro-body text-[13px] font-medium text-[#4D433C] block">
+                Total events
+              </span>
+              <span className="font-stat-value text-[28px] font-bold leading-tight text-[#1F1A17]">
+                {events.length}
+              </span>
+            </div>
+            <div>
+              <span className="font-retro-body text-[13px] font-medium text-[#4D433C] block">
+                Total planned budget
+              </span>
+              <span className="font-stat-value text-[28px] font-bold leading-tight text-[#1F1A17]">
+                {formatINR(portfolioPlannedBudget)}
+              </span>
+            </div>
+            <div>
+              <span className="font-retro-body text-[13px] font-medium text-[#4D433C] block">
+                Upcoming events
+              </span>
+              <span className="font-stat-value text-[28px] font-bold leading-tight text-[#1F1A17]">
+                {portfolioUpcomingCount}
+              </span>
+            </div>
+            <div>
+              <span className="font-retro-body text-[13px] font-medium text-[#4D433C] block">
+                Task completion
+              </span>
+              <span className="font-stat-value text-[28px] font-bold leading-tight text-[#1F1A17]">
+                {portfolioTaskPct}%
+              </span>
+              <span className="font-retro-body text-xs font-medium text-[#4D433C] tabular-nums block">
+                {portfolioCompletedTasks} of {portfolioTotalTasks} done
+              </span>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+            {events.slice(0, 6).map((ev) => {
+              const selected = ev.id === activeEvent.id;
+              return (
+                <button
+                  key={ev.id}
+                  type="button"
+                  onClick={() => setActiveEventId(ev.id)}
+                  className={`p-3 border-2 border-[#1F1A17] text-left transition-colors cursor-pointer space-y-1.5 ${
+                    selected ? 'bg-[#FF6B35]/20 shadow-[3px_3px_0_0_#1F1A17]' : 'bg-[#F3E9D7] hover:bg-[#EADEC9]'
+                  }`}
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <span className="font-retro-body text-sm font-bold text-[#1F1A17] break-words">
+                      {ev.name}
+                    </span>
+                    {isDemoEvent(ev) && (
+                      <Badge variant="secondary" font="mono" className="shrink-0">
+                        DEMO DATA
+                      </Badge>
+                    )}
+                  </div>
+                  <p className="font-retro-body text-xs font-medium text-[#4D433C] tabular-nums">
+                    {formatDate(ev.event_date)} · {ev.event_type.replace('_', ' ')}
+                  </p>
+                  <div className="flex items-center justify-between gap-2 font-stat-value text-sm font-bold text-[#1F1A17]">
+                    <span>{formatINR(ev.total_budget)}</span>
+                    <span className="text-xs font-medium text-[#4D433C]">{ev.guest_count} guests</span>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </Card>
+      )}
+
       {/* Event Header: name, date, compact thumbnail, and quick navigation */}
       <PageHeader
         title={activeEvent.name}
         subtitle={`${formatDate(activeEvent.event_date)} · ${activeEvent.location || 'Location TBA'} · ${activeEvent.guest_count} guests · ${activeEvent.days_remaining ?? 0} days remaining`}
         actions={
           <div className="flex flex-wrap items-center gap-3">
+            {isDemoEvent(activeEvent) && (
+              <Badge variant="secondary" font="mono">
+                DEMO DATA
+              </Badge>
+            )}
             <img
               src={getEventThumbImage(activeEvent.event_type, activeEvent.name)}
               alt={activeEvent.name}
@@ -640,6 +737,30 @@ export default function Dashboard() {
                   })}
                 </div>
               </Card>
+
+              {activities.length > 0 && (
+                <Card className="p-4 space-y-2.5">
+                  <div className="flex items-center justify-between border-b-2 border-[#1F1A17] pb-2">
+                    <span className="font-retro-body text-sm font-bold text-[#1F1A17]">
+                      Recent activity
+                    </span>
+                  </div>
+                  <ul className="divide-y divide-[#1F1A17]/20">
+                    {activities.slice(0, 4).map((act) => (
+                      <li key={act.id} className="py-2 first:pt-0 last:pb-0">
+                        <p className="font-retro-body text-[13px] font-semibold text-[#1F1A17]">
+                          {act.action}
+                        </p>
+                        {act.details && (
+                          <p className="font-retro-body text-xs text-[#4D433C] break-words">
+                            {act.details}
+                          </p>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                </Card>
+              )}
             </div>
           </div>
         </>
