@@ -7,7 +7,7 @@ Plan events across budgets, task dependencies, deadlines, and vendor commitments
 - **API Docs:** <https://orchestrix-api-5wfl.onrender.com/api/docs>
 - **Repository:** <https://github.com/saurabhkun/Orchestrix>
 - **Evaluator Account:** `evaluator@orchestrix.ai` / `OrchestrixDemo@2026` (one-click **Quick Evaluator Login** on `/login` once pushed)
-
+- **Demo video:** [<https://youtu.be/YOUR_VIDEO_ID>](https://youtu.be/RMrw6_axggM)
 ---
 
 ## The Problem and What Orchestrix Does
