@@ -211,6 +211,7 @@ export default function CanvaStudioEditor({
   const [aiLoading, setAiLoading] = useState(false);
   const [aiError, setAiError] = useState<string | null>(null);
   const [aiGeneratedUrl, setAiGeneratedUrl] = useState<string | null>(null);
+  const [aiDisclaimer, setAiDisclaimer] = useState<string | null>(null);
   const [exporting, setExporting] = useState<string | null>(null);
   const [canvaExportOpen, setCanvaExportOpen] = useState(false);
 
@@ -631,8 +632,12 @@ export default function CanvaStudioEditor({
     setAiLoading(true);
     setAiError(null);
     try {
-      const res = await api.generateCreativeVisual(trimmed, 'moodboard');
+      const res = await api.generateCreativeVisual(
+        `${trimmed}. No text or lettering; title will be drawn by the app.`,
+        'moodboard'
+      );
       setAiGeneratedUrl(res.image_data_url);
+      setAiDisclaimer(res.disclaimer || 'AI-generated visual concept, for inspiration only.');
       showToast('AI artwork generated.', 'success');
     } catch (err: unknown) {
       setAiError(err instanceof Error ? err.message : 'AI image generation unavailable.');
@@ -1108,7 +1113,19 @@ export default function CanvaStudioEditor({
                 )}
                 {aiGeneratedUrl && (
                   <div className="space-y-2">
-                    <img src={aiGeneratedUrl} alt="Generated AI art" className="w-full border-2 border-[#1F1A17]" />
+                    <div className="relative border-2 border-[#1F1A17] overflow-hidden">
+                      <img src={aiGeneratedUrl} alt="Generated AI art" className="w-full block" />
+                      {designTitle && (
+                        <div className="absolute inset-x-0 top-0 bg-[#FBF5E9]/90 border-b-2 border-[#1F1A17] px-2.5 py-1">
+                          <p className="font-retro-body text-xs font-bold text-[#1F1A17] truncate">
+                            {designTitle}
+                          </p>
+                        </div>
+                      )}
+                    </div>
+                    <p className="font-retro-body text-xs text-[#4D433C]">
+                      {aiDisclaimer || 'AI-generated visual concept, for inspiration only.'}
+                    </p>
                     <div className="grid grid-cols-2 gap-1.5">
                       <Button type="button" size="sm" onClick={() => insertImageOntoCanvas(aiGeneratedUrl, 'AI Artwork')}>
                         <ImageIcon size={12} aria-hidden="true" /> Insert

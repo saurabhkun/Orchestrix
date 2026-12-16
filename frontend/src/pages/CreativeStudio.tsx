@@ -38,6 +38,7 @@ type GeneratedOption = {
   format: CanvasFormat;
   response: import('../api/types').CreativeGenerateResponse;
   imageDataUrl?: string;
+  imageDisclaimer?: string;
   imageError?: string;
 };
 
@@ -100,6 +101,7 @@ export default function CreativeStudio() {
   const [usedAi, setUsedAi] = useState(false);
   const [fallbackReason, setFallbackReason] = useState<string | null>(null);
   const [visualDataUrl, setVisualDataUrl] = useState<string | null>(null);
+  const [visualDisclaimer, setVisualDisclaimer] = useState<string | null>(null);
   const [generatedOptions, setGeneratedOptions] = useState<GeneratedOption[]>([]);
   const [generationProgress, setGenerationProgress] = useState('');
   const [selectedOptionId, setSelectedOptionId] = useState<string | null>(null);
@@ -301,7 +303,11 @@ export default function CreativeStudio() {
       try {
         const visual = await api.generateCreativeVisual(prompt, targetType);
         if (generationRunId !== generationRunRef.current) return;
-        nextOptions[index] = { ...option, imageDataUrl: visual.image_data_url };
+        nextOptions[index] = {
+          ...option,
+          imageDataUrl: visual.image_data_url,
+          imageDisclaimer: visual.disclaimer,
+        };
       } catch (err: unknown) {
         if (generationRunId !== generationRunRef.current) return;
         imageFailures += 1;
@@ -347,12 +353,14 @@ export default function CreativeStudio() {
     setUsedAi(option.response.used_ai || !!option.imageDataUrl);
     setFallbackReason(option.response.fallback_reason || null);
     setVisualDataUrl(option.imageDataUrl);
+    setVisualDisclaimer(option.imageDisclaimer || 'AI-generated visual concept, for inspiration only.');
 
     const templateKey = option.response.design_type === 'poster'
       ? eventType === 'college_fest' ? 'college_fest' : 'hackathon_poster'
       : eventType === 'birthday' ? 'birthday' : 'wedding';
+    const userConceptTitle = (designTitle || eventName || option.response.content.headline).trim();
     const sourceTemplate = buildTemplateDocument(templateKey, {
-      headline: option.response.content.headline,
+      headline: userConceptTitle,
       subtitle: option.response.content.subtitle,
       dateText: option.response.content.date_text,
       venueText: option.response.content.venue_text,
@@ -427,10 +435,12 @@ export default function CreativeStudio() {
     if (generatingVisual) return;
     setGeneratingVisual(true);
     setError(null);
-    const prompt = `${content.theme_name || eventName || eventType} — ${content.visual_direction || preferences || 'Warm editorial decor'}`;
+    const conceptTitle = (designTitle || content.theme_name || eventName || eventType).trim();
+    const prompt = `${conceptTitle} — ${content.visual_direction || preferences || 'Warm editorial decor'}. No text or lettering; title will be drawn by the app.`;
     try {
       const res = await api.generateCreativeVisual(prompt, tabToDesignType(activeTab));
       setVisualDataUrl(res.image_data_url);
+      setVisualDisclaimer(res.disclaimer || 'AI-generated visual concept, for inspiration only.');
       showToast('AI visual inspiration generated.', 'success');
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Visual generation failed.');
@@ -653,7 +663,21 @@ export default function CreativeStudio() {
         {generatedOptions.map((option) => (
           <div key={option.id} className="p-3 border-2 border-[#1F1A17] bg-[#F3E9D7] space-y-2">
             {option.imageDataUrl ? (
-              <img src={option.imageDataUrl} alt={`${option.direction} generated design preview`} className="w-full aspect-[4/5] object-cover border-2 border-[#1F1A17]" />
+              <div className="space-y-1">
+                <div className="relative border-2 border-[#1F1A17] overflow-hidden">
+                  <img src={option.imageDataUrl} alt={`${option.direction} generated design preview`} className="w-full aspect-[4/5] object-cover block" />
+                  {(designTitle || eventName || option.response.content.headline) && (
+                    <div className="absolute inset-x-0 top-0 bg-[#FBF5E9]/90 border-b-2 border-[#1F1A17] px-2.5 py-1.5">
+                      <p className="font-retro-body text-xs font-bold text-[#1F1A17] truncate">
+                        {(designTitle || eventName || option.response.content.headline).trim()}
+                      </p>
+                    </div>
+                  )}
+                </div>
+                <p className="font-retro-body text-xs text-[#4D433C]">
+                  {option.imageDisclaimer || 'AI-generated visual concept, for inspiration only.'}
+                </p>
+              </div>
             ) : (
               <div className="w-full aspect-[4/5] border-2 border-[#1F1A17] bg-[#EADEC9] flex items-center justify-center p-3 text-center font-retro-mono text-xs">
                 {option.imageError ? 'Visual preview unavailable' : 'Preparing real AI preview…'}
@@ -1044,11 +1068,23 @@ export default function CreativeStudio() {
 
                 {visualDataUrl ? (
                   <div className="space-y-2">
-                    <img
-                      src={visualDataUrl}
-                      alt="Generated event moodboard visual"
-                      className="w-full max-h-[380px] object-cover border-2 border-[#1F1A17]"
-                    />
+                    <div className="relative border-2 border-[#1F1A17] overflow-hidden">
+                      <img
+                        src={visualDataUrl}
+                        alt="Generated event moodboard visual"
+                        className="w-full max-h-[380px] object-cover block"
+                      />
+                      {(designTitle || eventName || content.theme_name) && (
+                        <div className="absolute inset-x-0 top-0 bg-[#FBF5E9]/90 border-b-2 border-[#1F1A17] px-3 py-2">
+                          <p className="font-retro-body text-sm font-bold text-[#1F1A17] truncate">
+                            {(designTitle || eventName || content.theme_name).trim()}
+                          </p>
+                        </div>
+                      )}
+                    </div>
+                    <p className="font-retro-body text-xs text-[#4D433C]">
+                      {visualDisclaimer || 'AI-generated visual concept, for inspiration only.'}
+                    </p>
                     <a
                       href={visualDataUrl}
                       download="orchestrix-moodboard.png"
