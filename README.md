@@ -304,7 +304,7 @@ Judges can explore the live deployment without creating an account from scratch:
 
 ## Team & Credits
 
-Built for the hackathon by:
+Built for the hackathon by **TEAM VisionX**:
 
 - **Saurabh** ([@saurabhkun](https://github.com/saurabhkun))
 - **Samruddhi** ([@samruddhi-space](https://github.com/samruddhi-space))
