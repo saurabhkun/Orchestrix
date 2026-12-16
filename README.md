@@ -32,7 +32,7 @@ Full feature details, limits, and how-to steps are documented in [docs/FEATURES.
 | **Execution** | AI Workspace & Settings | Replan preview/accept, `PlanVersion` history, metadata/notes settings | `/workspace`, `/settings` | AI replan + PlanForge exposure checks | Working |
 | **Budget & Vendors** | Budget & Expenses | Ceiling, allocations, mandatory/fixed locks, expenses, donut + text chart | `/budget` | Deterministic (`financial_service`) | Working |
 | **Budget & Vendors** | Vendors & AI Discovery | Checklist, Google Places search, lazy contacts, NL ranking & comparison | `/vendors` | Deterministic DB + Google Places + AI ranking | Partial (needs `GOOGLE_MAPS_API_KEY` for live search) |
-| **Creative Studio** | Theme, Decor & Moodboard | Palette, typography, 5-area decor blueprint, swaps, AI visual preview | `/creative` | AI (Groq / Gemini Image) + template fallback | Partial (needs `GEMINI_API_KEY` for AI art) |
+| **Creative Studio** | Theme, Decor & Moodboard | Palette, typography, 5-area decor blueprint, swaps, AI visual preview | `/creative` | AI (Groq / Cloudflare FLUX.1 schnell / Gemini fallback) + template fallback | Partial (optional AI art has a daily free limit; needs Cloudflare or Gemini key) |
 | **Creative Studio** | Invitation & Poster Canvas | 6 templates (incl. Marathi/Hindi), shapes, uploads, undo/redo, PNG/JPG/PDF | `/creative` | Template + HTML5 Canvas (deterministic) + AI Art | Working |
 | **Showcase & Support** | Community, Reviews & Support | Galleries, before/after, verified-event reviews, stories, FAQs, moderation | `/community` | Real user DB submissions + static FAQs | Working (FAQs static; moderation via `ADMIN_EMAILS`) |
 | **Platform** | Auth, Demo Login & Reset | Register, login, 1-click evaluator login, Brevo password reset, isolation | `/login`, `/signup`, `/forgot-password`, `/reset-password` | Deterministic JWT/`bcrypt` + Brevo HTTPS | Partial (needs `BREVO_API_KEY` for reset emails) |
@@ -179,6 +179,9 @@ COOKIE_SAMESITE=lax
 
 # Optional external services (fallbacks active when omitted)
 GROQ_API_KEY=your_groq_api_key_here
+CLOUDFLARE_ACCOUNT_ID=your_cloudflare_account_id_here
+CLOUDFLARE_API_TOKEN=your_cloudflare_api_token_here
+CLOUDFLARE_IMAGE_MODEL=@cf/black-forest-labs/flux-1-schnell
 GEMINI_API_KEY=your_gemini_api_key_here
 GOOGLE_MAPS_API_KEY=your_google_maps_api_key_here
 BREVO_API_KEY=your_brevo_api_key_here
@@ -215,7 +218,7 @@ flowchart TB
 | :--- | :--- |
 | **Frontend** | React 19, TypeScript 6, Vite 8, Tailwind CSS v4, React Router v7, Recharts 3, Framer Motion, HTML5 Canvas, AudioWorklet, Oxlint |
 | **Backend** | Python 3.12, FastAPI 0.115.5, Pydantic v2, SQLAlchemy 2.0, Alembic 1.14, PyJWT, bcrypt, `httpx` |
-| **AI & Solvers** | Groq SDK (`meta-llama/llama-4-scout-17b-16e-instruct` + fallback models), Gemini Live & `gemini-2.5-flash-image`, Google Places (New), Google OR-Tools 9.12 (`cp_model`), Kahn topological sort |
+| **AI & Solvers** | Groq SDK (`meta-llama/llama-4-scout-17b-16e-instruct` + fallback models), Cloudflare Workers AI (`@cf/black-forest-labs/flux-1-schnell`), Gemini Live & `gemini-2.5-flash-image` fallback, Google Places (New), Google OR-Tools 9.12 (`cp_model`), Kahn topological sort |
 | **Database & Hosting** | PostgreSQL (`psycopg[binary]`) in production, SQLite locally, Vercel (frontend), Render (backend) |
 
 ---
@@ -236,7 +239,7 @@ flowchart TB
 - **Guest Count Not Validated:** Guest count changes can be previewed and applied, but PlanForge does not enforce venue capacity or per-plate catering constraints.
 - **Manual Vendor Checklist & Unverified Quotes:** Google Places search discovers real businesses and contact details, but Google Places does not provide live event package pricing or availability; saved vendor records remain an organizer-maintained checklist, and AI-suggested figures are unverified estimates.
 - **Vercel SQLite Fallback Is Ephemeral:** Without an external PostgreSQL `DATABASE_URL`, the single-repo Vercel serverless setup falls back to `/tmp/orchestrix.db`, which resets across cold instances.
-- **External API Key Dependencies:** Live Groq inference, Gemini Live voice, Gemini image previews, Google Places lookups, and Brevo reset emails require their respective environment keys.
+- **External API Key Dependencies:** Live Groq inference, Cloudflare Workers AI image previews (subject to Cloudflare's daily free-tier neuron limit), Gemini Live voice/image fallback, Google Places lookups, and Brevo reset emails require their respective environment keys.
 
 ### Next Steps
 

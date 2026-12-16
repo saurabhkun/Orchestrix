@@ -220,3 +220,113 @@ def test_visual_preview_requires_key_and_enforces_rate_limit(monkeypatch):
         json={"prompt": "Another poster concept", "design_type": "poster"},
     )
     assert limited.status_code == 429
+
+
+def test_cloudflare_visual_preview_provider_order_and_errors(monkeypatch):
+    import base64
+    import httpx
+    from app.services import creative_studio_service as svc
+
+    png_bytes = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR"
+    png_b64 = base64.b64encode(png_bytes).decode("ascii")
+
+    class _FakeResp:
+        def __init__(self, status_code: int, json_body=None, text: str = ""):
+            self.status_code = status_code
+            self._json = json_body
+            self.text = text
+
+        def json(self):
+            return self._json
+
+    def _mock_client_factory(handler):
+        class _FakeClient:
+            def __init__(self, *args, **kwargs):
+                self.timeout = kwargs.get("timeout")
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, exc_type, exc, tb):
+                return False
+
+            def post(self, url, headers=None, json=None):
+                return handler(url, headers, json, self.timeout)
+
+        return _FakeClient
+
+    # 1. Provider order: Cloudflare takes precedence over Gemini when both are configured
+    monkeypatch.setattr(settings, "cloudflare_account_id", "acct-123")
+    monkeypatch.setattr(settings, "cloudflare_api_token", "cf-token-xyz")
+    monkeypatch.setattr(settings, "cloudflare_image_model", "@cf/black-forest-labs/flux-1-schnell")
+    monkeypatch.setattr(settings, "gemini_api_key", "fake-gemini-key")
+
+    captured = {}
+
+    def _ok_handler(url, headers, payload, timeout):
+        captured["url"] = url
+        captured["headers"] = headers
+        captured["payload"] = payload
+        captured["timeout"] = timeout
+        return _FakeResp(200, {"success": True, "result": {"image": png_b64}})
+
+    monkeypatch.setattr(svc.httpx, "Client", _mock_client_factory(_ok_handler))
+    res = svc.generate_visual_preview("Marigold courtyard stage", svc.DesignType.moodboard)
+    assert res["model_used"] == "@cf/black-forest-labs/flux-1-schnell"
+    assert res["image_data_url"].startswith("data:image/png;base64,")
+    assert res["disclaimer"] == "AI-generated visual concept for inspiration only."
+    assert captured["timeout"] == 25.0
+    assert "/accounts/acct-123/ai/run/@cf/black-forest-labs/flux-1-schnell" in captured["url"]
+
+    # 2. Cloudflare 429 -> daily limit message
+    monkeypatch.setattr(
+        svc.httpx,
+        "Client",
+        _mock_client_factory(lambda *a: _FakeResp(429, text="daily limit exceeded")),
+    )
+    try:
+        svc.generate_visual_preview("Test", svc.DesignType.poster)
+        raise AssertionError("Expected VisualPreviewError on 429")
+    except svc.VisualPreviewError as exc:
+        assert exc.status_code == 429
+        assert exc.message == "AI image limit for this demo is reached for today. Use the built-in poster canvas."
+
+    # 3. Cloudflare 401 -> key rejected message
+    monkeypatch.setattr(
+        svc.httpx,
+        "Client",
+        _mock_client_factory(lambda *a: _FakeResp(401, text="Unauthorized")),
+    )
+    try:
+        svc.generate_visual_preview("Test", svc.DesignType.poster)
+        raise AssertionError("Expected VisualPreviewError on 401")
+    except svc.VisualPreviewError as exc:
+        assert exc.status_code == 502
+        assert exc.message == "The server's image API key was rejected."
+
+    # 4. Cloudflare timeout -> generic 503 message
+    def _timeout_handler(*a):
+        raise httpx.TimeoutException("timed out")
+
+    monkeypatch.setattr(svc.httpx, "Client", _mock_client_factory(_timeout_handler))
+    try:
+        svc.generate_visual_preview("Test", svc.DesignType.poster)
+        raise AssertionError("Expected VisualPreviewError on timeout")
+    except svc.VisualPreviewError as exc:
+        assert exc.status_code == 503
+        assert "Use the built-in poster/invitation canvas" in exc.message
+
+    # 5. Provider order fallback: unset Cloudflare -> calls Gemini path
+    monkeypatch.setattr(settings, "cloudflare_account_id", "")
+    monkeypatch.setattr(settings, "cloudflare_api_token", "")
+    monkeypatch.setattr(
+        svc,
+        "_generate_gemini_visual_preview",
+        lambda styled: {
+            "image_data_url": "data:image/png;base64,iVBORw0KGgo=",
+            "model_used": "gemini-2.5-flash-image",
+            "disclaimer": "AI-generated visual concept for inspiration only.",
+        },
+    )
+    fallback_res = svc.generate_visual_preview("Test", svc.DesignType.moodboard)
+    assert fallback_res["model_used"] == "gemini-2.5-flash-image"

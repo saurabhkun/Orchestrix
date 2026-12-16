@@ -5,9 +5,14 @@ from pydantic_settings import BaseSettings
 
 
 class Settings(BaseSettings):
-    # Gemini Live API (real-time voice sessions)
+    # Gemini Live API (real-time voice sessions & optional image fallback)
     gemini_api_key: str = ""
     gemini_live_model: str = "gemini-2.5-flash-native-audio-preview-12-2025"
+
+    # Cloudflare Workers AI (Creative Studio image generation)
+    cloudflare_account_id: str = ""
+    cloudflare_api_token: str = ""
+    cloudflare_image_model: str = "@cf/black-forest-labs/flux-1-schnell"
 
     # Groq
     groq_api_key: str = ""
@@ -48,6 +53,17 @@ class Settings(BaseSettings):
     def has_gemini_api_key(self) -> bool:
         key = (self.gemini_api_key or "").strip()
         return bool(key and key != "your_gemini_api_key_here")
+
+    @property
+    def has_cloudflare_image_credentials(self) -> bool:
+        acct = (self.cloudflare_account_id or "").strip()
+        token = (self.cloudflare_api_token or "").strip()
+        return bool(
+            acct
+            and token
+            and acct != "your_cloudflare_account_id_here"
+            and token != "your_cloudflare_api_token_here"
+        )
 
     @property
     def is_vercel(self) -> bool:

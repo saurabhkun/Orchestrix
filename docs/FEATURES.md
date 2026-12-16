@@ -106,10 +106,10 @@ Complete feature-by-feature reference verified against `frontend/src/App.tsx`, `
 ## 4. Creative Studio (`/creative`)
 
 ### Theme & Decor, Moodboard, and Saved Designs
-- **What it does:** Generates event creative briefs, color swatch palettes, typography pairings, 5-area decoration blueprints (stage, lighting, flowers, backdrops, table arrangements), budget-friendly swap alternatives with cost assumptions, moodboard references, optional Gemini image previews, and persistent saved designs attached to events.
+- **What it does:** Generates event creative briefs, color swatch palettes, typography pairings, 5-area decoration blueprints (stage, lighting, flowers, backdrops, table arrangements), budget-friendly swap alternatives with cost assumptions, moodboard references, optional AI image previews, and persistent saved designs attached to events.
 - **How to use it:** Open `/creative`, attach an event or fill the Creative Brief, click **Generate Concept** (AI via Groq or deterministic template fallback), optionally click **Generate AI Visual Concept**, and click **Save Design**.
-- **How it works:** Copy/concept generation runs via `POST /api/v1/creative/generate` (Groq or deterministic template fallback); visual image generation runs via `POST /api/v1/creative/visual-preview` (`gemini-2.5-flash-image`, rate-limited); saved designs persist in `creative_designs` via `/api/v1/creative/designs`.
-- **Limits:** AI visual previews require `GEMINI_API_KEY`; budget alternatives are illustrative cost assumptions, not vendor quotes.
+- **How it works:** Copy/concept generation runs via `POST /api/v1/creative/generate` (Groq or deterministic template fallback); optional visual image generation runs via `POST /api/v1/creative/visual-preview` using **Cloudflare Workers AI (`@cf/black-forest-labs/flux-1-schnell`)** when `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` are set, falling back to **Gemini (`gemini-2.5-flash-image`)** if `GEMINI_API_KEY` is configured; saved designs persist in `creative_designs` via `/api/v1/creative/designs`.
+- **Limits:** AI visual previews are optional and subject to Cloudflare's daily free-tier limit (or `GEMINI_API_KEY` quota when using fallback); budget alternatives are illustrative cost assumptions, not vendor quotes.
 - **Screenshot:** `docs/screenshots/creative-studio-theme.png` and `docs/screenshots/creative-studio.png`
 
 ### Invitation Studio and Poster Studio (Canva-Like Canvas Editor)
@@ -126,7 +126,7 @@ Complete feature-by-feature reference verified against `frontend/src/App.tsx`, `
   - **Stage & Properties:** Drag-and-drop move, 4-corner resize, rotation, opacity, lock/unlock, bring forward/send backward, center snap guides, zoom/fit, Portrait (`800x1120`) / Landscape (`1120x760`) / Square (`900x900`) formats, undo/redo, keyboard shortcuts, 1.5s debounced autosave, and copyable text summary.
   - **Exports (`canvasExporter.ts`):** Pure HTML5 offscreen `<canvas>` export to **PNG**, **JPG**, and **PDF** (`buildPdfFromJpegBytes`, PDF 1.4 wrapping JPEG at exact canvas dimensions).
   - **AI vs Template:** Templates, shapes, motifs, backgrounds, and PNG/JPG/PDF exports are 100% deterministic client-side; only the optional **AI Art** tab and **Generate Concept** brief copy use backend AI.
-- **Limits:** AI Art requires `GEMINI_API_KEY`.
+- **Limits:** AI Art is optional (uses Cloudflare Workers AI FLUX.1 schnell first, then Gemini fallback) and subject to daily free-tier limits.
 - **Screenshot:** `docs/screenshots/creative-studio-canvas.png`
 
 ---

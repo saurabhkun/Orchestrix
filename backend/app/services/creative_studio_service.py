@@ -7,6 +7,8 @@ import logging
 import re
 from typing import Any, Dict, List, Optional
 
+import httpx
+
 from app.config import settings
 from app.models.event import Event
 from app.schemas.creative_studio import (
@@ -307,24 +309,91 @@ Return JSON with this exact schema:
         }
 
 
-def generate_visual_preview(prompt: str, design_type: DesignType) -> Dict[str, str]:
-    """Optional rate-limited AI visual output via Google GenAI (only invoked on explicit user click)."""
-    if not settings.has_gemini_api_key:
-        raise VisualPreviewError(
-            "AI visual image generation requires GEMINI_API_KEY on the server. "
-            "You can still download custom invitations and posters directly below.",
-            status_code=503,
-        )
+_GENERIC_VISUAL_ERROR = (
+    "Could not generate AI visual image right now. Use the built-in poster/invitation canvas or retry shortly."
+)
+_DAILY_LIMIT_ERROR = "AI image limit for this demo is reached for today. Use the built-in poster canvas."
+_KEY_REJECTED_ERROR = "The server's image API key was rejected."
+_DISCLAIMER_VISUAL = "AI-generated visual concept for inspiration only."
 
+
+def _detect_image_mime(raw_bytes: bytes) -> str:
+    if raw_bytes.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "image/png"
+    if raw_bytes.startswith(b"RIFF") and raw_bytes[8:12] == b"WEBP":
+        return "image/webp"
+    return "image/jpeg"
+
+
+def _generate_cloudflare_visual_preview(styled_prompt: str) -> Dict[str, str]:
+    account_id = (settings.cloudflare_account_id or "").strip()
+    api_token = (settings.cloudflare_api_token or "").strip()
+    model_name = (settings.cloudflare_image_model or "@cf/black-forest-labs/flux-1-schnell").strip()
+    url = f"https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/run/{model_name}"
+
+    try:
+        with httpx.Client(timeout=25.0) as client:
+            resp = client.post(
+                url,
+                headers={
+                    "Authorization": f"Bearer {api_token}",
+                    "Content-Type": "application/json",
+                },
+                json={"prompt": styled_prompt, "steps": 4},
+            )
+    except httpx.TimeoutException:
+        logger.warning("Cloudflare visual generation failed (status=timeout): request timed out.")
+        raise VisualPreviewError(_GENERIC_VISUAL_ERROR, status_code=503) from None
+    except httpx.HTTPError as exc:
+        logger.warning(
+            "Cloudflare visual generation failed (status=network): %s",
+            str(exc)[:200],
+        )
+        raise VisualPreviewError(_GENERIC_VISUAL_ERROR, status_code=503) from None
+
+    if resp.status_code != 200:
+        msg_preview = (resp.text or "")[:200]
+        logger.warning(
+            "Cloudflare visual generation failed (status=%s): %s",
+            resp.status_code,
+            msg_preview,
+        )
+        lowered = msg_preview.lower()
+        if resp.status_code == 429 or any(k in lowered for k in ("daily", "limit", "quota")):
+            raise VisualPreviewError(_DAILY_LIMIT_ERROR, status_code=429)
+        if resp.status_code in (401, 403):
+            raise VisualPreviewError(_KEY_REJECTED_ERROR, status_code=502)
+        raise VisualPreviewError(_GENERIC_VISUAL_ERROR, status_code=503)
+
+    try:
+        payload = resp.json()
+        b64_raw = ((payload.get("result") or {}).get("image") or "").strip()
+        if not b64_raw:
+            raise VisualPreviewError("Image model returned no image bytes.", status_code=502)
+        raw_bytes = base64.b64decode(b64_raw)
+        mime = _detect_image_mime(raw_bytes)
+        clean_b64 = base64.b64encode(raw_bytes).decode("ascii")
+        return {
+            "image_data_url": f"data:{mime};base64,{clean_b64}",
+            "model_used": model_name,
+            "disclaimer": _DISCLAIMER_VISUAL,
+        }
+    except VisualPreviewError:
+        raise
+    except Exception as exc:
+        logger.warning(
+            "Cloudflare visual response decode failed (status=200): %s",
+            str(exc)[:200],
+        )
+        raise VisualPreviewError(_GENERIC_VISUAL_ERROR, status_code=503) from None
+
+
+def _generate_gemini_visual_preview(styled_prompt: str) -> Dict[str, str]:
     try:
         from google import genai
         from google.genai import types
 
         client = genai.Client(api_key=(settings.gemini_api_key or "").strip())
-        styled_prompt = (
-            f"Clean editorial {design_type.value} visual concept for an event, cohesive color palette, "
-            f"high taste architectural lighting and decor photography, no gibberish text overlays: {prompt}"
-        )
         model_name = "gemini-2.5-flash-image"
         response = client.models.generate_content(
             model=model_name,
@@ -341,14 +410,41 @@ def generate_visual_preview(prompt: str, design_type: DesignType) -> Dict[str, s
                     return {
                         "image_data_url": f"data:{mime};base64,{b64}",
                         "model_used": model_name,
-                        "disclaimer": "AI-generated visual concept for inspiration only.",
+                        "disclaimer": _DISCLAIMER_VISUAL,
                     }
         raise VisualPreviewError("Image model returned no image bytes.", status_code=502)
     except VisualPreviewError:
         raise
     except Exception as exc:
-        logger.warning("Creative Studio visual generation failed (%s).", type(exc).__name__)
-        raise VisualPreviewError(
-            "Could not generate AI visual image right now. Use the built-in poster/invitation canvas or retry shortly.",
-            status_code=503,
-        ) from None
+        status_code = getattr(exc, "code", None) or getattr(exc, "status_code", None)
+        msg_preview = str(exc)[:200]
+        logger.warning(
+            "Gemini visual generation failed (status=%s): %s",
+            status_code or type(exc).__name__,
+            msg_preview,
+        )
+        lowered = msg_preview.lower()
+        if status_code == 429 or "429" in lowered or "quota" in lowered or "resource_exhausted" in lowered:
+            raise VisualPreviewError(_DAILY_LIMIT_ERROR, status_code=429) from None
+        if status_code == 404 or "404" in lowered or "not found" in lowered:
+            raise VisualPreviewError("The configured image model is currently unavailable.", status_code=503) from None
+        if status_code in (400, 403) or "403" in lowered or "api_key_invalid" in lowered or "permission_denied" in lowered:
+            raise VisualPreviewError(_KEY_REJECTED_ERROR, status_code=502) from None
+        raise VisualPreviewError(_GENERIC_VISUAL_ERROR, status_code=503) from None
+
+
+def generate_visual_preview(prompt: str, design_type: DesignType) -> Dict[str, str]:
+    """Optional rate-limited AI visual output (Cloudflare Workers AI first, Gemini fallback)."""
+    styled_prompt = (
+        f"Clean editorial {design_type.value} visual concept for an event, cohesive color palette, "
+        f"high taste architectural lighting and decor photography, no gibberish text overlays: {prompt}"
+    )
+    if settings.has_cloudflare_image_credentials:
+        return _generate_cloudflare_visual_preview(styled_prompt)
+    if settings.has_gemini_api_key:
+        return _generate_gemini_visual_preview(styled_prompt)
+    raise VisualPreviewError(
+        "AI visual image generation requires CLOUDFLARE_ACCOUNT_ID + CLOUDFLARE_API_TOKEN or GEMINI_API_KEY on the server. "
+        "You can still download custom invitations and posters directly below.",
+        status_code=503,
+    )
